@@ -53,8 +53,6 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.rememberCoroutineScope
-import kotlinx.coroutines.launch
 import java.time.LocalDate
 
 @Composable
@@ -96,8 +94,6 @@ fun MembersScreen(repo: CorpsRepository, onBack: () -> Unit) {
     var showRemoved by remember { mutableStateOf(false) }
     var confirmRemove by remember { mutableStateOf<UserDoc?>(null) }
     val context = androidx.compose.ui.platform.LocalContext.current
-    val scope = rememberCoroutineScope()
-    ShowErrors(repo)
     val officer = repo.gate == Gate.Officer
     val total = rosterOf(repo.users, "All", "").size
     val list = rosterOf(repo.users, section, query)
@@ -130,7 +126,7 @@ fun MembersScreen(repo: CorpsRepository, onBack: () -> Unit) {
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             BigButton(
                                 if (m.officer) "Remove officer" else "Make officer",
-                                { scope.launch { repo.setOfficer(m.uid, !m.officer, role.trim()) } },
+                                { repo.launch { setOfficer(m.uid, !m.officer, role.trim()) } },
                                 Modifier.weight(1f), filled = false, enabled = role.isNotBlank(),
                             )
                             BigButton("Remove from corps", { confirmRemove = m }, Modifier.weight(1f), filled = false)
@@ -153,7 +149,7 @@ fun MembersScreen(repo: CorpsRepository, onBack: () -> Unit) {
                     }
                     FormField("Mobile number", phone, { phone = it }, "09XX XXX XXXX")
                     BigButton("Save", {
-                        scope.launch { repo.updateMyProfile(name.trim(), sec, phone.trim()) }
+                        repo.launch { updateMyProfile(name.trim(), sec, phone.trim()) }
                         editing = false
                     }, Modifier.fillMaxWidth(), enabled = name.isNotBlank())
                 }
@@ -165,7 +161,7 @@ fun MembersScreen(repo: CorpsRepository, onBack: () -> Unit) {
                 title = { Text("Remove ${m.name}?") },
                 text = { Text("They lose access to the corps screens. An officer can approve them again later.") },
                 confirmButton = {
-                    TextButton({ scope.launch { repo.setStatus(m.uid, "removed") }; confirmRemove = null; selectedUid = null }) { Text("Remove") }
+                    TextButton({ repo.launch { setStatus(m.uid, "removed") }; confirmRemove = null; selectedUid = null }) { Text("Remove") }
                 },
                 dismissButton = { TextButton({ confirmRemove = null }) { Text("Cancel") } },
             )
@@ -195,7 +191,7 @@ fun MembersScreen(repo: CorpsRepository, onBack: () -> Unit) {
             if (pending.isNotEmpty()) {
                 item { SectionLabel("Waiting for approval (${pending.size})") }
                 items(pending, key = { "p" + it.uid }) { u ->
-                    ApprovalCard(u, { scope.launch { repo.setStatus(u.uid, "approved") } }) { scope.launch { repo.setStatus(u.uid, "removed") } }
+                    ApprovalCard(u, { repo.launch { setStatus(u.uid, "approved") } }) { repo.launch { setStatus(u.uid, "removed") } }
                 }
             }
             if (removed.isNotEmpty()) {
@@ -207,7 +203,7 @@ fun MembersScreen(repo: CorpsRepository, onBack: () -> Unit) {
                     }
                 }
                 if (showRemoved) items(removed, key = { "r" + it.uid }) { u ->
-                    ApprovalCard(u, { scope.launch { repo.setStatus(u.uid, "approved") } }, onReject = null)
+                    ApprovalCard(u, { repo.launch { setStatus(u.uid, "approved") } }, onReject = null)
                 }
             }
             if (officer) item { SectionLabel("Roster") }
@@ -263,7 +259,7 @@ fun Tag(text: String, dark: Boolean = true) {
 
 // ---------------- Practice ----------------
 
-/** Shows a write or listener failure from [repo] as a Toast, once. */
+/** Shows a write or listener failure from [repo] as a Toast, once. Called once, in LauncherApp. */
 @Composable
 fun ShowErrors(repo: CorpsRepository) {
     val context = androidx.compose.ui.platform.LocalContext.current
@@ -291,8 +287,6 @@ fun EditDeleteRow(title: String, onEdit: () -> Unit, onDelete: () -> Unit) {
 
 @Composable
 fun PracticeScreen(repo: CorpsRepository, onBack: () -> Unit, onAdd: () -> Unit, onEdit: (PostEdit) -> Unit) {
-    val scope = rememberCoroutineScope()
-    ShowErrors(repo)
     val officer = repo.gate == Gate.Officer
     val list = upcomingPractices(repo.practices, LocalDate.now())
     val mine = { p: PracticeDoc -> repo.rsvps["practices/${p.id}"]?.get(repo.uid) }
@@ -330,8 +324,8 @@ fun PracticeScreen(repo: CorpsRepository, onBack: () -> Unit, onAdd: () -> Unit,
                         "Focus: ${p.focus}", color = Ink, fontSize = 14.sp, lineHeight = 20.sp,
                         modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Soft).padding(horizontal = 12.dp, vertical = 10.dp),
                     )
-                    RsvpRow(mine(p)) { scope.launch { repo.rsvp(path, it) } }
-                    if (officer) EditDeleteRow(p.title, { onEdit(PostEdit(path, p.fields())) }) { scope.launch { repo.delete(path) } }
+                    RsvpRow(mine(p)) { repo.launch { rsvp(path, it) } }
+                    if (officer) EditDeleteRow(p.title, { onEdit(PostEdit(path, p.fields())) }) { repo.launch { delete(path) } }
                 }
             }
         }
@@ -344,8 +338,6 @@ fun PracticeScreen(repo: CorpsRepository, onBack: () -> Unit, onAdd: () -> Unit,
 fun GigsScreen(repo: CorpsRepository, onBack: () -> Unit, onEdit: (PostEdit) -> Unit) {
     var tab by remember { mutableStateOf("Upcoming") }
     var openId by remember { mutableStateOf<String?>(null) }
-    val scope = rememberCoroutineScope()
-    ShowErrors(repo)
     val officer = repo.gate == Gate.Officer
     val today = LocalDate.now()
     val (upcoming, past) = splitGigs(repo.gigs, today)
@@ -354,7 +346,7 @@ fun GigsScreen(repo: CorpsRepository, onBack: () -> Unit, onEdit: (PostEdit) -> 
     val sel = repo.gigs.find { it.id == openId }
     if (sel != null) {
         val path = "gigs/${sel.id}"
-        GigDetail(sel, sel.date >= today, repo.rsvps[path]?.get(repo.uid), { scope.launch { repo.rsvp(path, it) } }) { openId = null }
+        GigDetail(sel, sel.date >= today, repo.rsvps[path]?.get(repo.uid), { repo.launch { rsvp(path, it) } }) { openId = null }
         return
     }
 
@@ -388,7 +380,7 @@ fun GigsScreen(repo: CorpsRepository, onBack: () -> Unit, onEdit: (PostEdit) -> 
                         Cell("Going", "${goingCount(repo.rsvps, path)}", Modifier.weight(1f))
                     }
                     if (officer) Box(Modifier.padding(horizontal = 6.dp)) {
-                        EditDeleteRow(g.title, { onEdit(PostEdit(path, g.fields())) }) { scope.launch { repo.delete(path) } }
+                        EditDeleteRow(g.title, { onEdit(PostEdit(path, g.fields())) }) { repo.launch { delete(path) } }
                     }
                 }
             }

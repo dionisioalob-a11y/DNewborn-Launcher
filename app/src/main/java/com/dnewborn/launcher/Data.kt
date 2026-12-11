@@ -27,15 +27,6 @@ val SONGS = listOf(
     Song("[Closer]", "Field show", 128, "2:30"),
 )
 
-data class Post(val author: String, val initials: String, val whenText: String, val pinned: Boolean, val title: String, val body: String)
-
-val NEWS = listOf(
-    Post("Paolo · Corps leader", "PV", "Pinned", true, "Uniform check before every gig", "Racer jacket zipped, white shoes clean, shades on at step-off. Officers will check at assembly."),
-    Post("Kim · Snare section", "KY", "2 hours ago", false, "Bring practice pads on Saturday", "Snare and triple / quadro: we start with 20 minutes of chops on pads before full ensemble."),
-    Post("Paolo · Corps leader", "PV", "Yesterday", false, "Sinulog contingent list is up", "Check the Gigs app and RSVP by Sunday so we can book the ferry and bus seats in Trips."),
-    Post("Rica · Lyre section", "RB", "3 days ago", false, "Lyre and bugle: new melody parts", "The fiesta parade melody is in Music. Learn the first two phrases before practice."),
-)
-
 data class BookingReq(val event: String, val date: String, val place: String, val who: String, val status: String, val notes: String = "")
 
 val BOOKINGS = listOf(
@@ -81,5 +72,10 @@ class LauncherState(context: Context) {
     @JvmName("saveCols") fun setCols(v: Int) { cols = v; prefs.edit().putInt("cols", v).apply() }
     @JvmName("saveDark") fun setDark(v: Boolean) { dark = v; prefs.edit().putBoolean("dark", v).apply() }
     @JvmName("saveSection") fun setSection(v: String) { section = v; prefs.edit().putString("section", v).apply() }
+
+    /** When the bell panel was last opened; items created after it count as new. */
+    var lastSeenMillis by mutableStateOf(prefs.getLong("lastSeen", 0L))
+        private set
+    fun markSeen(now: Long) { lastSeenMillis = now; prefs.edit().putLong("lastSeen", now).apply() }
     fun finishOnboarding() { onboarded = true; prefs.edit().putBoolean("onboarded", true).apply() }
 }

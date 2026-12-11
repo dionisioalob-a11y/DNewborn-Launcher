@@ -27,6 +27,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -60,7 +61,6 @@ import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.delay
-import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.YearMonth
 import java.time.format.TextStyle as JTextStyle
@@ -315,28 +315,31 @@ fun MetronomeScreen(onBack: () -> Unit) {
 // ---------------- News ----------------
 
 @Composable
-fun NewsScreen(onBack: () -> Unit) {
-    val seen = remember { mutableStateMapOf<Int, Boolean>() }
+fun NewsScreen(repo: CorpsRepository, onBack: () -> Unit, onEdit: (PostEdit) -> Unit) {
+    val officer = repo.gate == Gate.Officer
+    val news = sortNews(repo.news)
+    val now = System.currentTimeMillis()
     AppScreen("News", "Announcements from the officers", onBack) {
+        if (news.isEmpty()) Text("No news yet", color = Muted, fontSize = 15.sp, modifier = Modifier.padding(20.dp))
         LazyColumn(
             Modifier.weight(1f).fillMaxWidth(),
             contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 16.dp, bottom = 24.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            itemsIndexed(NEWS) { i, p ->
-                val s = seen[i] == true
+            items(news, key = { it.id }) { p ->
+                val path = "news/${p.id}"
                 Column(Modifier.fillMaxWidth().card(18.dp, if (p.pinned) Ink else Line).padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Initials(p.author.substringBefore(" ·") + " " + p.initials.drop(1), 36.dp)
+                        Initials(p.authorName, 36.dp)
                         Column(Modifier.weight(1f)) {
-                            Text(p.author, color = Ink, fontWeight = FontWeight.Bold, fontSize = 14.sp)
-                            Text(p.whenText, color = Muted, fontSize = 12.sp)
+                            Text(p.authorName, color = Ink, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                            Text(relativeTime(p.createdAtMillis, now), color = Muted, fontSize = 12.sp)
                         }
                         if (p.pinned) Tag("PINNED")
                     }
                     Text(p.title, color = Ink, fontWeight = FontWeight.Bold, fontSize = 16.sp)
                     Text(p.body, color = Color(0xFF33363B), fontSize = 14.sp, lineHeight = 21.sp)
-                    Pill(if (s) "Seen ✓" else "Mark as seen", s, { seen[i] = !s })
+                    if (officer) EditDeleteRow(p.title, { onEdit(PostEdit(path, mapOf("title" to p.title, "body" to p.body))) }) { repo.launch { delete(path) } }
                 }
             }
         }
@@ -406,11 +409,11 @@ fun TripsScreen(onBack: () -> Unit) {
 // ---------------- Calendar ----------------
 
 @Composable
-fun CalendarScreen(onBack: () -> Unit, open: (String) -> Unit) {
+fun CalendarScreen(repo: CorpsRepository, onBack: () -> Unit, open: (String) -> Unit) {
     val today = LocalDate.now()
     var month by remember { mutableStateOf(YearMonth.from(today)) }
     var sel by remember { mutableStateOf(today) }
-    val gigs = mapOf(LocalDate.of(2027, 1, 17) to "Sinulog contingent")
+    val entries = calendarEntries(repo.practices, repo.gigs)
 
     AppScreen("Calendar", null, onBack) {
         Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(start = 20.dp, end = 20.dp, top = 14.dp, bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -442,8 +445,9 @@ fun CalendarScreen(onBack: () -> Unit, open: (String) -> Unit) {
                                     ) {
                                         Text("${d.dayOfMonth}", color = if (on) Color.White else Ink, fontSize = 14.sp, fontWeight = if (d == today || on) FontWeight.Black else FontWeight.Medium)
                                         Row(Modifier.height(8.dp), horizontalArrangement = Arrangement.spacedBy(3.dp), verticalAlignment = Alignment.CenterVertically) {
-                                            if (d.dayOfWeek == DayOfWeek.SATURDAY) Box(Modifier.size(6.dp).clip(CircleShape).background(if (on) Color.White else Ink))
-                                            if (gigs.containsKey(d)) Box(Modifier.size(6.dp).background(if (on) Color.White else Ink))
+                                            val day = entries[d].orEmpty()
+                                            if (day.any { it.screen == "practice" }) Box(Modifier.size(6.dp).clip(CircleShape).background(if (on) Color.White else Ink))
+                                            if (day.any { it.screen == "gigs" }) Box(Modifier.size(6.dp).background(if (on) Color.White else Ink))
                                         }
                                     }
                                 }
@@ -458,10 +462,7 @@ fun CalendarScreen(onBack: () -> Unit, open: (String) -> Unit) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) { Box(Modifier.size(10.dp).background(Ink)); Text("Gig", color = Muted, fontSize = 12.sp) }
             }
             SectionLabel("${sel.dayOfWeek.getDisplayName(JTextStyle.FULL, Locale.getDefault())}, ${sel.month.getDisplayName(JTextStyle.FULL, Locale.getDefault())} ${sel.dayOfMonth}")
-            val agenda = buildList {
-                if (sel.dayOfWeek == DayOfWeek.SATURDAY) add(Triple("Weekly practice", "3:00 – 6:00 PM · [Practice venue]", "practice"))
-                gigs[sel]?.let { add(Triple(it, "Cebu City · tap for call time", "gigs")) }
-            }
+            val agenda = entries[sel].orEmpty()
             if (agenda.isEmpty()) Text("Nothing scheduled. Rest those wrists.", color = Muted, fontSize = 14.sp)
             agenda.forEach { (title, sub, screen) ->
                 Row(

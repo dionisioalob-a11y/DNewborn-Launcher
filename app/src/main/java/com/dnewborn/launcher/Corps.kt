@@ -3,6 +3,7 @@ package com.dnewborn.launcher
 import com.google.firebase.Timestamp
 import java.time.Instant
 import java.time.LocalDate
+import java.time.ZoneId
 import java.time.ZoneOffset
 import java.time.format.DateTimeFormatter
 import java.time.temporal.ChronoUnit
@@ -37,23 +38,24 @@ data class UserDoc(
 
 data class PracticeDoc(
     val id: String, val title: String, val date: LocalDate, val time: String, val place: String, val focus: String,
+    val createdAtMillis: Long = 0L,
 ) {
     companion object {
         fun from(id: String, m: Map<String, Any?>): PracticeDoc? {
             val d = m.isoDate("date") ?: return null
-            return PracticeDoc(id, m.str("title"), d, m.str("time"), m.str("place"), m.str("focus"))
+            return PracticeDoc(id, m.str("title"), d, m.str("time"), m.str("place"), m.str("focus"), m.millis("createdAt"))
         }
     }
 }
 
 data class GigDoc(
     val id: String, val kind: String, val title: String, val date: LocalDate,
-    val place: String, val callTime: String, val uniform: String,
+    val place: String, val callTime: String, val uniform: String, val createdAtMillis: Long = 0L,
 ) {
     companion object {
         fun from(id: String, m: Map<String, Any?>): GigDoc? {
             val d = m.isoDate("date") ?: return null
-            return GigDoc(id, m.str("kind"), m.str("title"), d, m.str("place"), m.str("callTime"), m.str("uniform"))
+            return GigDoc(id, m.str("kind"), m.str("title"), d, m.str("place"), m.str("callTime"), m.str("uniform"), m.millis("createdAt"))
         }
     }
 }
@@ -148,3 +150,45 @@ fun postFields(kind: String, title: String, date: String, time: String, place: S
 
 fun PracticeDoc.fields() = postFields("practices", title, date.toString(), time, place, focus, "")
 fun GigDoc.fields() = postFields("gigs", title, date.toString(), callTime, place, uniform, kind)
+
+/** "KY" for "Kim Yap": first letters of the first and last word. */
+fun initialsOf(name: String): String {
+    val parts = name.split(" ").filter { it.isNotBlank() }
+    return ((parts.firstOrNull()?.take(1) ?: "") + (if (parts.size > 1) parts.last().take(1) else "")).uppercase()
+}
+
+/** "5 min ago", "3 h ago", "Yesterday", "4 days ago", then "Dec 25". Pending writes (Long.MAX_VALUE) and clock skew read "just now". */
+fun relativeTime(atMillis: Long, nowMillis: Long, zone: ZoneId = ZoneId.systemDefault()): String {
+    val min = (nowMillis - atMillis) / 60_000L
+    return when {
+        atMillis == Long.MAX_VALUE || min < 1 -> "just now"
+        min < 60 -> "$min min ago"
+        min < 24 * 60 -> "${min / 60} h ago"
+        min < 48 * 60 -> "Yesterday"
+        min < 7 * 24 * 60 -> "${min / (24 * 60)} days ago"
+        else -> Instant.ofEpochMilli(atMillis).atZone(zone).format(DateTimeFormatter.ofPattern("MMM d", Locale.ENGLISH))
+    }
+}
+
+/** A calendar line; [screen] is "practice" or "gigs". */
+data class CalEntry(val title: String, val sub: String, val screen: String)
+
+/** Practices then gigs on each day, each by title. */
+fun calendarEntries(practices: List<PracticeDoc>, gigs: List<GigDoc>): Map<LocalDate, List<CalEntry>> =
+    (practices.sortedBy { it.title }.map { it.date to CalEntry(it.title, listOf(it.time, it.place).filter(String::isNotBlank).joinToString(" · "), "practice") } +
+        gigs.sortedBy { it.title }.map { g ->
+            val call = if (g.callTime.isBlank()) "" else "Call ${g.callTime}"
+            g.date to CalEntry(g.title, listOf(g.kind, call, g.place).filter(String::isNotBlank).joinToString(" · "), "gigs")
+        })
+        .groupBy({ it.first }, { it.second })
+
+/** A bell-panel line; [screen] is "news", "practice" or "gigs". */
+data class BellItem(val title: String, val sub: String, val screen: String, val atMillis: Long)
+
+/** Everything created after [lastSeenMillis], newest first. Its size equals [newSince]. */
+fun bellItems(news: List<NewsDoc>, practices: List<PracticeDoc>, gigs: List<GigDoc>, lastSeenMillis: Long): List<BellItem> =
+    (news.map { BellItem("News: ${it.title}", it.authorName, "news", it.createdAtMillis) } +
+        practices.map { BellItem("Practice: ${it.title}", shortDate(it.date), "practice", it.createdAtMillis) } +
+        gigs.map { BellItem("New gig: ${it.title}", shortDate(it.date), "gigs", it.createdAtMillis) })
+        .filter { it.atMillis > lastSeenMillis }
+        .sortedByDescending { it.atMillis }

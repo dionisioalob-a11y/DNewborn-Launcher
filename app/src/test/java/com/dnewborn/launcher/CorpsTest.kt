@@ -135,4 +135,58 @@ class CorpsTest {
         val g = GigDoc("x", "Parade", "T", LocalDate.of(2026, 12, 20), "Gym", "9:00 AM", "Racer")
         assertEquals(postFields("gigs", "T", "2026-12-20", "9:00 AM", "Gym", "Racer", "Parade"), g.fields())
     }
+
+    @Test fun initials() {
+        assertEquals("KY", initialsOf("kim  yap"))
+        assertEquals("PV", initialsOf("Paolo de la Vega"))
+        assertEquals("A", initialsOf(" Ana "))
+        assertEquals("", initialsOf(""))
+    }
+
+    @Test fun relativeTimes() {
+        val now = 1_800_000_000_000L
+        val min = 60_000L
+        val utc = java.time.ZoneOffset.UTC
+        assertEquals("just now", relativeTime(Long.MAX_VALUE, now, utc))
+        assertEquals("just now", relativeTime(now + 5 * min, now, utc)) // clock skew: server ahead of phone
+        assertEquals("just now", relativeTime(now - 30_000L, now, utc))
+        assertEquals("5 min ago", relativeTime(now - 5 * min, now, utc))
+        assertEquals("3 h ago", relativeTime(now - 180 * min, now, utc))
+        assertEquals("Yesterday", relativeTime(now - 30 * 60 * min, now, utc))
+        assertEquals("4 days ago", relativeTime(now - 4 * 1440 * min, now, utc))
+        assertEquals("Dec 25", relativeTime(LocalDate.of(2026, 12, 25).atStartOfDay(utc).toInstant().toEpochMilli(), now, utc))
+    }
+
+    @Test fun createdAtOnPosts() {
+        assertEquals(9L, PracticeDoc.from("p", mapOf("date" to "2026-12-12", "createdAt" to 9L))!!.createdAtMillis)
+        assertEquals(Long.MAX_VALUE, GigDoc.from("g", mapOf("date" to "2026-12-12"))!!.createdAtMillis)
+    }
+
+    @Test fun calendarGrouping() {
+        val d = LocalDate.of(2026, 12, 19)
+        val d2 = LocalDate.of(2026, 12, 20)
+        val p = PracticeDoc("p", "Weekly practice", d, "3:00 PM", "Gym", "")
+        val p2 = PracticeDoc("q", "Extra", d2, "", "", "")
+        val g = GigDoc("g", "Parade", "Fiesta", d, "Plaza", "8:00 AM", "")
+        val m = calendarEntries(listOf(p, p2), listOf(g))
+        assertEquals(setOf(d, d2), m.keys)
+        assertEquals(
+            listOf(CalEntry("Weekly practice", "3:00 PM · Gym", "practice"), CalEntry("Fiesta", "Parade · Call 8:00 AM · Plaza", "gigs")),
+            m[d],
+        )
+        assertEquals(listOf(CalEntry("Extra", "", "practice")), m[d2])
+    }
+
+    @Test fun bellItemsNewestFirst() {
+        val n = listOf(news("a", false, 10).copy(title = "Pads", authorName = "Kim"), news("b", false, 3))
+        val p = listOf(PracticeDoc("p", "Weekly practice", LocalDate.of(2027, 1, 9), "", "", "", createdAtMillis = 6L))
+        val g = listOf(GigDoc("g", "Parade", "Sinulog", LocalDate.of(2027, 1, 17), "", "", "", createdAtMillis = Long.MAX_VALUE))
+        val items = bellItems(n, p, g, 5L)
+        assertEquals(listOf("gigs", "news", "practice"), items.map { it.screen })
+        assertEquals(BellItem("News: Pads", "Kim", "news", 10L), items[1])
+        assertEquals("Practice: Weekly practice", items[2].title)
+        assertEquals("Sat, Jan 9", items[2].sub)
+        assertEquals("New gig: Sinulog", items[0].title)
+        assertEquals(newSince(n, p.map { it to it.createdAtMillis }, g.map { it to it.createdAtMillis }, 5L), items.size)
+    }
 }

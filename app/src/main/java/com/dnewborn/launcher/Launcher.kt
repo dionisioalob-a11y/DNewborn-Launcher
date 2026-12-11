@@ -59,8 +59,8 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -80,7 +80,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
 import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
@@ -137,8 +136,6 @@ class LTheme(p: Preset, dark: Boolean) {
     }
 }
 
-data class Note(val title: String, val sub: String, val whenText: String, val screen: String, val icon: ImageVector)
-
 @Composable
 fun HomeScreen(
     state: LauncherState,
@@ -160,20 +157,16 @@ fun HomeScreen(
     }
     var overlay by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(homePresses) { overlay = null }
-    var notesCleared by remember { mutableStateOf(false) }
     var now by remember { mutableStateOf(LocalDateTime.now()) }
     LaunchedEffect(Unit) {
         while (true) { now = LocalDateTime.now(); delay(1000) }
     }
     val today = now.toLocalDate()
     val practice = nextPractice(repo.practices, today)
-    val scope = rememberCoroutineScope()
     val inCorps = gate == Gate.Member || gate == Gate.Officer
-    val notes = if (notesCleared) emptyList() else listOf(
-        Note("New gig: Sinulog contingent", "RSVP by Sunday · tap to open", "1h", "gigs", Icons.Filled.Celebration),
-        Note("Practice: bring practice pads", "Kim · Snare section", "2h", "news", Icons.Filled.Campaign),
-        Note("Booking request", "Barangay fiesta parade", "1d", "booking", Icons.AutoMirrored.Filled.Assignment),
-    )
+    val unseen = newSince(repo.news, repo.practices.map { it to it.createdAtMillis }, repo.gigs.map { it to it.createdAtMillis }, state.lastSeenMillis)
+    // The panel keeps showing what was new when it opened, even though opening marks everything seen.
+    var panelSince by remember { mutableLongStateOf(0L) }
 
     Box(Modifier.fillMaxSize().background(t.primary)) {
         // Wallpaper: checkered side panel like the racer uniform
@@ -210,13 +203,13 @@ fun HomeScreen(
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     RoundIcon(Icons.Filled.Tune, "Launcher settings", t) { overlay = "settings" }
                     if (inCorps) Box {
-                        RoundIcon(Icons.Filled.Notifications, "Notifications", t) { overlay = "notes" }
-                        if (notes.isNotEmpty()) {
+                        RoundIcon(Icons.Filled.Notifications, "Notifications", t) { panelSince = state.lastSeenMillis; state.markSeen(System.currentTimeMillis()); overlay = "notes" }
+                        if (unseen > 0) {
                             Box(
                                 Modifier.align(Alignment.TopEnd).offset(x = 4.dp, y = (-4).dp).size(20.dp).clip(CircleShape)
                                     .background(t.badge).border(2.dp, t.primary, CircleShape),
                                 contentAlignment = Alignment.Center,
-                            ) { Text("${notes.size}", fontSize = 11.sp, fontWeight = FontWeight.Black, color = t.onBadge) }
+                            ) { Text("$unseen", fontSize = 11.sp, fontWeight = FontWeight.Black, color = t.onBadge) }
                         }
                     }
                 }
@@ -263,7 +256,7 @@ fun HomeScreen(
                                 )
                             }
                         }
-                        ThemedRsvp(repo.rsvps[path]?.get(repo.uid), t) { scope.launch { repo.rsvp(path, it) } }
+                        ThemedRsvp(repo.rsvps[path]?.get(repo.uid), t) { repo.launch { rsvp(path, it) } }
                     }
                 }
 
@@ -357,16 +350,12 @@ fun HomeScreen(
             "notes" -> Scrim({ overlay = null }) {
                 Column(
                     Modifier.align(Alignment.TopCenter).statusBarsPadding().padding(12.dp).fillMaxWidth()
-                        .clip(RoundedCornerShape(26.dp)).background(t.surface).noRipple().padding(16.dp),
+                        .clip(RoundedCornerShape(26.dp)).background(t.surface).noRipple().verticalScroll(rememberScrollState()).padding(16.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text("NOTIFICATIONS", style = Racing, fontSize = 24.sp, color = t.text, modifier = Modifier.weight(1f))
-                        Text(
-                            "Clear all", color = t.text, fontSize = 14.sp, fontWeight = FontWeight.Bold,
-                            modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable { notesCleared = true }.padding(10.dp),
-                        )
-                    }
+                    Text("NOTIFICATIONS", style = Racing, fontSize = 24.sp, color = t.text)
+                    val notes = bellItems(repo.news, repo.practices, repo.gigs, panelSince)
+                    val nowMillis = System.currentTimeMillis()
                     if (notes.isEmpty()) Text("You’re all caught up.", color = t.muted, fontSize = 14.sp, modifier = Modifier.padding(vertical = 16.dp))
                     notes.forEach { n ->
                         Row(
@@ -375,13 +364,14 @@ fun HomeScreen(
                             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
                         ) {
                             Box(Modifier.size(40.dp).clip(RoundedCornerShape(12.dp)).background(t.strong), contentAlignment = Alignment.Center) {
-                                Icon(n.icon, null, tint = t.onStrong, modifier = Modifier.size(20.dp))
+                                val icon = when (n.screen) { "news" -> Icons.Filled.Campaign; "gigs" -> Icons.Filled.Celebration; else -> Icons.Filled.CalendarMonth }
+                                Icon(icon, null, tint = t.onStrong, modifier = Modifier.size(20.dp))
                             }
                             Column(Modifier.weight(1f)) {
                                 Text(n.title, color = t.text, fontSize = 14.sp, fontWeight = FontWeight.Bold)
                                 Text(n.sub, color = t.muted, fontSize = 13.sp)
                             }
-                            Text(n.whenText, color = t.muted, fontSize = 12.sp)
+                            Text(relativeTime(n.atMillis, nowMillis), color = t.muted, fontSize = 12.sp)
                         }
                     }
                 }

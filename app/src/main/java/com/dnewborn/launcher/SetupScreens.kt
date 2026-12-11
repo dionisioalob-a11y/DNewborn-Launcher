@@ -81,8 +81,6 @@ fun AdminScreen(repo: CorpsRepository, onBack: () -> Unit, open: (String) -> Uni
     var gigKind by remember { mutableStateOf(str("kind") ?: "Fiesta") }
     var picking by remember { mutableStateOf(false) }
     var posted by remember { mutableStateOf(false) }
-    val scope = rememberCoroutineScope()
-    ShowErrors(repo)
     val isGig = kind == "gigs"
     val isNews = kind == "news"
     val label = KINDS.first { it.second == kind }.first
@@ -137,13 +135,13 @@ fun AdminScreen(repo: CorpsRepository, onBack: () -> Unit, open: (String) -> Uni
                 )
                 if (edit != null) {
                     BigButton("Save changes", {
-                        scope.launch { repo.update(edit.path, fields()) }
+                        repo.launch { update(edit.path, fields()) }
                         open(listScreen)
                     }, Modifier.fillMaxWidth().padding(top = 4.dp), enabled = ready)
                 } else {
                     BigButton("Post ${label.lowercase()}", {
                         val extra = if (isNews) mapOf("pinned" to false) else emptyMap()
-                        scope.launch { repo.post(kind, fields() + extra) }
+                        repo.launch { post(kind, fields() + extra) }
                         posted = true
                     }, Modifier.fillMaxWidth().padding(top = 4.dp), enabled = ready)
                 }

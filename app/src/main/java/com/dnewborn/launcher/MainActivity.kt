@@ -88,6 +88,8 @@ fun LauncherApp(state: LauncherState, repo: CorpsRepository) {
         }
     }
     val scope = rememberCoroutineScope()
+    // One place shows write/listener failures, so a rejection after leaving a screen still toasts.
+    ShowErrors(repo)
 
     if (!state.onboarded) {
         OnboardingScreen(state, repo, onDone = { state.finishOnboarding(); screen = "home" })
@@ -111,9 +113,9 @@ fun LauncherApp(state: LauncherState, repo: CorpsRepository) {
         "drill" -> DrillScreen(home)
         "checkin" -> CheckInScreen(home)
         "metronome" -> MetronomeScreen(home)
-        "news" -> NewsScreen(home)
+        "news" -> NewsScreen(repo, home, onEdit = edit)
         "trips" -> TripsScreen(home)
-        "calendar" -> CalendarScreen(home, go)
+        "calendar" -> CalendarScreen(repo, home, go)
         "admin" -> AdminScreen(repo, home, go, editing)
         "welcome" -> OnboardingScreen(state, repo, onDone = home)
         "signin" -> OnboardingScreen(state, repo, startStep = 1, onDone = home)

@@ -205,10 +205,8 @@ fun Switch2(on: Boolean, track: Color = Ink) {
 
 @Composable
 fun Initials(name: String, size: Dp = 46.dp, bg: Color = Ink) {
-    val parts = name.split(" ").filter { it.isNotBlank() }
-    val text = (parts.firstOrNull()?.take(1) ?: "") + (if (parts.size > 1) parts.last().take(1) else "")
     Box(Modifier.size(size).clip(CircleShape).background(bg), contentAlignment = Alignment.Center) {
-        Text(text, color = Color.White, fontWeight = FontWeight.Bold, fontSize = (size.value / 3).sp)
+        Text(initialsOf(name), color = Color.White, fontWeight = FontWeight.Bold, fontSize = (size.value / 3).sp)
     }
 }
 

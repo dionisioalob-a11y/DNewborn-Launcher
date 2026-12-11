@@ -14,6 +14,10 @@ import com.google.firebase.firestore.MetadataChanges
 import com.google.firebase.firestore.Query
 import com.google.firebase.firestore.QuerySnapshot
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.tasks.await
 import java.time.Year
 import java.util.concurrent.atomic.AtomicBoolean
@@ -42,6 +46,12 @@ class CorpsRepository(context: Context) {
 
     /** Last listener or write failure; screens may show it as a Toast and reset it to null. */
     var lastError by mutableStateOf<String?>(null)
+
+    // Writes outlive the screen that started them, so a server rejection still lands in lastError after navigating away.
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+
+    /** Starts a write (e.g. `repo.launch { post(...) }`) that survives leaving the screen. */
+    fun launch(block: suspend CorpsRepository.() -> Unit) { scope.launch { block() } }
 
     private val auth: FirebaseAuth?
     private val db: FirebaseFirestore?
