@@ -1,0 +1,153 @@
+package com.dnewborn.launcher
+
+import android.content.ActivityNotFoundException
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import android.os.Bundle
+import android.provider.MediaStore
+import android.provider.Settings
+import android.widget.Toast
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.core.util.Consumer
+import androidx.core.graphics.drawable.toBitmap
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+
+/** An app installed on the phone, for the app drawer. */
+data class InstalledApp(val label: String, val packageName: String, val icon: ImageBitmap)
+
+class MainActivity : ComponentActivity() {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        enableEdgeToEdge()
+        val state = LauncherState(applicationContext)
+        setContent { LauncherApp(state) }
+    }
+}
+
+@Composable
+fun LauncherApp(state: LauncherState) {
+    var screen by rememberSaveable { mutableStateOf("home") }
+    var apps by remember { mutableStateOf<List<InstalledApp>>(emptyList()) }
+    val context = androidx.compose.ui.platform.LocalContext.current
+
+    LaunchedEffect(Unit) { apps = loadInstalledApps(context) }
+
+    val go: (String) -> Unit = { screen = it }
+    val home: () -> Unit = { screen = "home" }
+    var homePresses by remember { mutableIntStateOf(0) }
+    // singleTask: the Home button re-delivers an intent to this activity instead of recreating it.
+    val activity = context as ComponentActivity
+    DisposableEffect(activity) {
+        val onHome = Consumer<Intent> { screen = "home"; homePresses++ }
+        activity.addOnNewIntentListener(onHome)
+        onDispose { activity.removeOnNewIntentListener(onHome) }
+    }
+
+    // Back goes to the home screen; on the home screen a launcher ignores Back.
+    BackHandler(enabled = true) { if (screen != "home") screen = "home" }
+
+    if (!state.onboarded) {
+        OnboardingScreen(state, onDone = { state.finishOnboarding(); screen = "home" })
+        return
+    }
+
+    when (screen) {
+        "members" -> MembersScreen(home)
+        "practice" -> PracticeScreen(state, home, onAdd = { go("admin") })
+        "gigs" -> GigsScreen(state, home)
+        "booking" -> BookingScreen(state, home)
+        "music" -> MusicScreen(state, home)
+        "drill" -> DrillScreen(home)
+        "checkin" -> CheckInScreen(home)
+        "metronome" -> MetronomeScreen(home)
+        "news" -> NewsScreen(home)
+        "trips" -> TripsScreen(home)
+        "calendar" -> CalendarScreen(home, go)
+        "admin" -> AdminScreen(home, go)
+        "welcome" -> OnboardingScreen(state, onDone = home)
+        else -> HomeScreen(
+            state = state,
+            apps = apps,
+            open = go,
+            launch = { launchPackage(context, it) },
+            dock = { openDockApp(context, it) },
+            homePresses = homePresses,
+        )
+    }
+}
+
+suspend fun loadInstalledApps(context: Context): List<InstalledApp> = withContext(Dispatchers.Default) {
+    val pm = context.packageManager
+    val intent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
+    pm.queryIntentActivities(intent, 0)
+        .filter { it.activityInfo.packageName != context.packageName }
+        .map {
+            InstalledApp(
+                label = it.loadLabel(pm).toString(),
+                packageName = it.activityInfo.packageName,
+                icon = it.loadIcon(pm).toBitmap(96, 96).asImageBitmap(),
+            )
+        }
+        .distinctBy { it.packageName }
+        .sortedBy { it.label.lowercase() }
+}
+
+fun launchPackage(context: Context, pkg: String) {
+    val i = context.packageManager.getLaunchIntentForPackage(pkg)
+    if (i == null) {
+        Toast.makeText(context, "Can’t open this app", Toast.LENGTH_SHORT).show()
+        return
+    }
+    i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+    context.startActivity(i)
+}
+
+/** Opens the dialer (or messages, when [text]) for a member. The member taps call/send there, so no permission is needed. */
+fun contactMember(context: Context, m: Member, text: Boolean) {
+    if (m.phone.startsWith("[")) {
+        Toast.makeText(context, "No number for ${m.name} yet", Toast.LENGTH_SHORT).show()
+        return
+    }
+    val intent = Intent(if (text) Intent.ACTION_SENDTO else Intent.ACTION_DIAL, Uri.parse((if (text) "smsto:" else "tel:") + m.phone))
+        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+    try {
+        context.startActivity(intent)
+    } catch (e: ActivityNotFoundException) {
+        Toast.makeText(context, if (text) "No messages app found" else "No phone app found", Toast.LENGTH_SHORT).show()
+    }
+}
+
+fun openDockApp(context: Context, which: String) {
+    val intent = when (which) {
+        "Phone" -> Intent(Intent.ACTION_DIAL)
+        "Messages" -> Intent.makeMainSelectorActivity(Intent.ACTION_MAIN, Intent.CATEGORY_APP_MESSAGING)
+        "Camera" -> Intent(MediaStore.INTENT_ACTION_STILL_IMAGE_CAMERA)
+        "Browser" -> Intent.makeMainSelectorActivity(Intent.ACTION_MAIN, Intent.CATEGORY_APP_BROWSER)
+        "HomeSettings" -> Intent(Settings.ACTION_HOME_SETTINGS)
+        else -> return
+    }
+    intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+    try {
+        context.startActivity(intent)
+    } catch (e: ActivityNotFoundException) {
+        Toast.makeText(context, "No $which app found", Toast.LENGTH_SHORT).show()
+    } catch (e: SecurityException) {
+        Toast.makeText(context, "Can’t open $which", Toast.LENGTH_SHORT).show()
+    }
+}

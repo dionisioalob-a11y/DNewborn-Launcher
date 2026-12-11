@@ -1,0 +1,381 @@
+package com.dnewborn.launcher
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import java.time.DayOfWeek
+import java.time.LocalDate
+import java.time.temporal.TemporalAdjusters
+
+@Composable
+fun SearchField(value: String, onChange: (String) -> Unit, hint: String) {
+    Row(
+        Modifier.fillMaxWidth().height(46.dp).clip(RoundedCornerShape(23.dp)).background(Color.White)
+            .border(1.dp, Line, RoundedCornerShape(23.dp)).padding(horizontal = 16.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Icon(Icons.Filled.Search, null, tint = Muted, modifier = Modifier.size(18.dp))
+        BasicTextField(
+            value = value, onValueChange = onChange, singleLine = true,
+            textStyle = TextStyle(color = Ink, fontSize = 15.sp), cursorBrush = SolidColor(Ink),
+            modifier = Modifier.weight(1f),
+            decorationBox = { inner -> if (value.isEmpty()) Text(hint, color = Muted, fontSize = 15.sp); inner() },
+        )
+    }
+}
+
+@Composable
+fun ChipRow(options: List<String>, selected: String, onSelect: (String) -> Unit) {
+    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        options.forEach { Pill(it, it == selected, { onSelect(it) }) }
+    }
+}
+
+// ---------------- Members ----------------
+
+@Composable
+fun MembersScreen(onBack: () -> Unit) {
+    var section by remember { mutableStateOf("All") }
+    var query by remember { mutableStateOf("") }
+    var selected by remember { mutableStateOf<Member?>(null) }
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val list = MEMBERS.filter { (section == "All" || it.section == section) && (query.isBlank() || it.name.lowercase().contains(query.trim().lowercase())) }
+
+    AppScreen("Members", "${list.size} shown · ${MEMBERS.size} on the roster", onBack, overlay = {
+        selected?.let { m ->
+            Scrim({ selected = null }) {
+                Column(
+                    Modifier.align(Alignment.BottomCenter).fillMaxWidth().clip(RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp))
+                        .background(Color.White).noRipple().navigationBarsPadding().padding(start = 20.dp, end = 20.dp, top = 12.dp, bottom = 24.dp),
+                    verticalArrangement = Arrangement.spacedBy(16.dp),
+                ) {
+                    Box(Modifier.align(Alignment.CenterHorizontally).size(width = 40.dp, height = 5.dp).clip(RoundedCornerShape(3.dp)).background(Line))
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                        Initials(m.name, 64.dp)
+                        Column {
+                            Text(m.name.uppercase(), style = Racing, fontSize = 26.sp, color = Ink)
+                            Text("${m.section} · ${m.role} · since ${m.since}", color = Muted, fontSize = 14.sp)
+                        }
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Stat(m.attend, "Attendance", Modifier.weight(1f))
+                        Stat("${m.gigs}", "Gigs played", Modifier.weight(1f))
+                        Stat(m.size, "Uniform size", Modifier.weight(1f))
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        BigButton("Call", { contactMember(context, m, text = false) }, Modifier.weight(1f))
+                        BigButton("Message", { contactMember(context, m, text = true) }, Modifier.weight(1f), filled = false)
+                    }
+                }
+            }
+        }
+    }) {
+        Column(Modifier.padding(start = 20.dp, end = 20.dp, top = 14.dp)) { SearchField(query, { query = it }, "Search by name") }
+        Spacer(Modifier.height(12.dp))
+        ChipRow(listOf("All") + SECTIONS, section) { section = it }
+        LazyColumn(
+            Modifier.weight(1f).fillMaxWidth(),
+            contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 12.dp, bottom = 24.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            items(list) { m ->
+                Row(
+                    Modifier.fillMaxWidth().card(16.dp).clickable { selected = m }.padding(12.dp),
+                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    Initials(m.name)
+                    Column(Modifier.weight(1f)) {
+                        Text(m.name, color = Ink, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                        Text("${m.section} · ${m.attend} attendance", color = Muted, fontSize = 13.sp)
+                    }
+                    if (m.isOfficer) Tag(m.role)
+                }
+            }
+            if (list.isEmpty()) item { Text("No members match.", color = Muted, fontSize = 14.sp, modifier = Modifier.padding(vertical = 40.dp)) }
+        }
+    }
+}
+
+@Composable
+fun Stat(big: String, label: String, modifier: Modifier = Modifier) {
+    Column(modifier.clip(RoundedCornerShape(14.dp)).background(Soft).padding(horizontal = 12.dp, vertical = 10.dp)) {
+        Text(big, style = Racing, fontSize = 24.sp, color = Ink)
+        Text(label, color = Muted, fontSize = 12.sp)
+    }
+}
+
+@Composable
+fun Tag(text: String, dark: Boolean = true) {
+    Box(Modifier.clip(RoundedCornerShape(8.dp)).background(if (dark) Ink else Track).padding(horizontal = 8.dp, vertical = 4.dp)) {
+        Text(text, color = if (dark) Color.White else Ink, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+    }
+}
+
+// ---------------- Practice ----------------
+
+@Composable
+fun PracticeScreen(state: LauncherState, onBack: () -> Unit, onAdd: () -> Unit) {
+    val first = LocalDate.now().with(TemporalAdjusters.nextOrSame(DayOfWeek.SATURDAY))
+    val going = PRACTICE_PLAN.indices.count { state.rsvp["practice:${first.plusWeeks(it.toLong())}"] == true }
+
+    AppScreen("Practice", "You’re going to $going of ${PRACTICE_PLAN.size} · every Saturday", onBack, overlay = {
+        Row(
+            Modifier.align(Alignment.BottomEnd).navigationBarsPadding().padding(20.dp).height(56.dp)
+                .shadow(8.dp, RoundedCornerShape(28.dp)).clip(RoundedCornerShape(28.dp)).background(Ink)
+                .clickable(onClick = onAdd).padding(horizontal = 20.dp),
+            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Icon(Icons.Filled.Add, null, tint = Color.White)
+            Text("Add practice", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+        }
+    }) {
+        LazyColumn(
+            Modifier.weight(1f).fillMaxWidth(),
+            contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 16.dp, bottom = 100.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            itemsIndexed(PRACTICE_PLAN) { i, p ->
+                val d = first.plusWeeks(i.toLong())
+                val key = "practice:$d"
+                val v = state.rsvp[key]
+                Column(Modifier.fillMaxWidth().card().padding(14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                        DateBox(d.month.name.take(3), "%02d".format(d.dayOfMonth))
+                        Column {
+                            Text(p.title, color = Ink, fontWeight = FontWeight.Bold, fontSize = 16.sp)
+                            Text("Sat ${p.time} · [Practice venue]", color = Muted, fontSize = 13.sp)
+                            Text("${p.going + if (v == true) 1 else 0} going", color = Muted, fontSize = 13.sp)
+                        }
+                    }
+                    Text(
+                        "Focus: ${p.focus}", color = Ink, fontSize = 14.sp, lineHeight = 20.sp,
+                        modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Soft).padding(horizontal = 12.dp, vertical = 10.dp),
+                    )
+                    RsvpRow(v) { state.rsvp[key] = it }
+                }
+            }
+        }
+    }
+}
+
+// ---------------- Gigs ----------------
+
+@Composable
+fun GigsScreen(state: LauncherState, onBack: () -> Unit) {
+    var tab by remember { mutableStateOf("Upcoming") }
+    var open by remember { mutableStateOf<Pair<String, Gig>?>(null) }
+    val list = if (tab == "Upcoming") GIGS_UPCOMING else GIGS_PAST
+
+    val sel = open
+    if (sel != null) {
+        GigDetail(sel.second, state.rsvp["gig:${sel.first}"], { state.rsvp["gig:${sel.first}"] = it }) { open = null }
+        return
+    }
+
+    AppScreen("Gigs & parades", "Fiestas, Sinulog, parades and contests", onBack) {
+        Box(Modifier.padding(start = 20.dp, end = 20.dp, top = 14.dp)) { Segmented(listOf("Upcoming", "Past"), tab, { tab = it }) }
+        LazyColumn(
+            Modifier.weight(1f).fillMaxWidth(),
+            contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 14.dp, bottom = 24.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            itemsIndexed(list) { i, g ->
+                Column(Modifier.fillMaxWidth().card().clickable { open = (tab.take(1) + i) to g }) {
+                    Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                        DateBox(g.mon, g.day)
+                        Column {
+                            SectionLabel(g.kind)
+                            Text(g.title, color = Ink, fontWeight = FontWeight.Bold, fontSize = 16.sp)
+                            Text(g.place, color = Muted, fontSize = 13.sp)
+                        }
+                    }
+                    Box(Modifier.fillMaxWidth().height(1.dp).background(Line))
+                    Row(Modifier.fillMaxWidth()) {
+                        Cell("Call time", g.call, Modifier.weight(1f))
+                        Box(Modifier.width(1.dp).height(56.dp).background(Line))
+                        Cell("Uniform", g.uniform, Modifier.weight(1f))
+                        Box(Modifier.width(1.dp).height(56.dp).background(Line))
+                        Cell(g.lastLabel, g.last, Modifier.weight(1f))
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun Cell(label: String, value: String, modifier: Modifier) {
+    Column(modifier.padding(horizontal = 12.dp, vertical = 10.dp)) {
+        Text(label, color = Muted, fontSize = 11.sp)
+        Text(value, color = Ink, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+    }
+}
+
+@Composable
+fun GigDetail(g: Gig, rsvp: Boolean?, onRsvp: (Boolean) -> Unit, onBack: () -> Unit) {
+    AppScreen(g.title, "${g.kind} · ${g.mon} ${g.day}", onBack, backLabel = "Gigs") {
+        Column(
+            Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(start = 20.dp, end = 20.dp, top = 16.dp, bottom = 24.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Column(Modifier.fillMaxWidth().card().padding(horizontal = 16.dp, vertical = 4.dp)) {
+                listOf("Call time" to g.call, "Assembly point" to "[Assembly point]", "Venue" to g.place, "Uniform" to g.uniform).forEachIndexed { i, (k, v) ->
+                    Row(Modifier.fillMaxWidth().padding(vertical = 12.dp)) {
+                        Text(k, color = Muted, fontSize = 14.sp, modifier = Modifier.weight(1f))
+                        Text(v, color = Ink, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                    }
+                    if (i < 3) Box(Modifier.fillMaxWidth().height(1.dp).background(Line))
+                }
+            }
+            Column(Modifier.fillMaxWidth().card().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                SectionLabel("Parade route")
+                listOf("[Start point]", "[Main street]", "[Finish · plaza]").forEachIndexed { i, stop ->
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        when (i) {
+                            0 -> Box(Modifier.size(12.dp).clip(CircleShape).background(Ink))
+                            1 -> Box(Modifier.size(12.dp).clip(CircleShape).border(2.dp, Ink, CircleShape))
+                            else -> Box(Modifier.size(12.dp).checker(Ink, Color.White, 6.dp).border(1.dp, Ink))
+                        }
+                        Text(stop, color = Ink, fontSize = 14.sp)
+                    }
+                }
+            }
+            Column(Modifier.fillMaxWidth().card().padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                SectionLabel("Bring")
+                Text("Full racer uniform, white shoes, shades, own sticks and mallets, water bottle.", color = Ink, fontSize = 14.sp, lineHeight = 21.sp)
+            }
+            RsvpRow(rsvp, onRsvp)
+        }
+    }
+}
+
+// ---------------- Booking ----------------
+
+@Composable
+fun BookingScreen(state: LauncherState, onBack: () -> Unit) {
+    var tab by remember { mutableStateOf("Requests") }
+    var type by remember { mutableStateOf("Fiesta") }
+    var sent by remember { mutableStateOf(false) }
+    val fields = remember { mutableStateMapOf<String, String>() }
+    val pending = state.bookings.count { it.status == "Pending" }
+    val ready = listOf("date", "place", "who").all { !fields[it].isNullOrBlank() }
+
+    AppScreen("Booking", "Requests to hire the corps", onBack) {
+        Box(Modifier.padding(start = 20.dp, end = 20.dp, top = 14.dp)) {
+            Segmented(listOf("Requests", "New request"), tab, { tab = it })
+        }
+        Text(if (tab == "Requests") "$pending waiting for an answer" else "", color = Muted, fontSize = 13.sp, modifier = Modifier.padding(start = 20.dp, top = 8.dp))
+        Column(
+            Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 24.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            if (tab == "Requests") {
+                state.bookings.forEachIndexed { i, r ->
+                    val st = r.status
+                    Column(Modifier.fillMaxWidth().card().padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Row {
+                            Column(Modifier.weight(1f)) {
+                                Text(r.event, color = Ink, fontWeight = FontWeight.Bold, fontSize = 16.sp)
+                                Text("${r.date} · ${r.place}", color = Muted, fontSize = 13.sp)
+                                Text("From ${r.who}", color = Muted, fontSize = 13.sp)
+                            }
+                            Tag(st, dark = st == "Accepted")
+                        }
+                        if (r.notes.isNotBlank()) Text(r.notes, color = Ink, fontSize = 14.sp, lineHeight = 20.sp)
+                        if (st == "Pending") Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            BigButton("Accept", { state.bookings[i] = r.copy(status = "Accepted") }, Modifier.weight(1f))
+                            BigButton("Decline", { state.bookings[i] = r.copy(status = "Declined") }, Modifier.weight(1f), filled = false)
+                        }
+                    }
+                }
+            } else if (sent) {
+                Column(Modifier.fillMaxWidth().card().padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Box(Modifier.size(56.dp).clip(CircleShape).background(Ink), contentAlignment = Alignment.Center) { Icon(Icons.Filled.Check, null, tint = Color.White) }
+                    Text("REQUEST SAVED", style = Racing, fontSize = 26.sp, color = Ink)
+                    // shortcut: requests stay on this phone; change this text once they sync to officers (Firebase step in README).
+                    Text("It’s in Requests on this phone. Tell an officer about it: requests don’t reach their phones yet.", color = Muted, fontSize = 14.sp, textAlign = TextAlign.Center)
+                    BigButton("Send another", { sent = false; fields.clear() }, filled = false, modifier = Modifier.padding(top = 4.dp).width(180.dp))
+                }
+            } else {
+                Text("Type of event", color = Ink, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    listOf("Fiesta", "Parade", "Wedding", "School event", "Other").forEach { Pill(it, it == type, { type = it }) }
+                }
+                FormField("Date", fields["date"] ?: "", { fields["date"] = it }, "e.g. Jan 25, 2027")
+                FormField("Place", fields["place"] ?: "", { fields["place"] = it }, "Barangay, venue or route")
+                FormField("Your name and mobile number", fields["who"] ?: "", { fields["who"] = it }, "Juan Dela Cruz · 09XX XXX XXXX")
+                FormField("Notes", fields["notes"] ?: "", { fields["notes"] = it }, "How long, how many songs, anything else", lines = 3)
+                BigButton("Send request", {
+                    state.bookings.add(0, BookingReq(type, fields["date"]!!.trim(), fields["place"]!!.trim(), fields["who"]!!.trim(), "Pending", fields["notes"].orEmpty().trim()))
+                    sent = true
+                }, Modifier.fillMaxWidth(), enabled = ready)
+                if (!ready) Text("Fill in date, place and your name and number to send.", color = Muted, fontSize = 13.sp)
+            }
+        }
+    }
+}
+
+@Composable
+fun FormField(label: String, value: String, onChange: (String) -> Unit, hint: String, lines: Int = 1, dark: Boolean = false) {
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Text(label, color = if (dark) Color.White else Ink, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+        BasicTextField(
+            value = value, onValueChange = onChange, singleLine = lines == 1, minLines = lines,
+            textStyle = TextStyle(color = if (dark) Color.White else Ink, fontSize = 16.sp),
+            cursorBrush = SolidColor(if (dark) Color.White else Ink),
+            modifier = Modifier.fillMaxWidth().heightIn(min = 50.dp).clip(RoundedCornerShape(12.dp))
+                .background(if (dark) Color(0xFF1F1F1F) else Color.White)
+                .border(1.dp, if (dark) Muted else Line, RoundedCornerShape(12.dp)).padding(horizontal = 14.dp, vertical = 14.dp),
+            decorationBox = { inner -> if (value.isEmpty()) Text(hint, color = if (dark) Color(0xFF9A9EA5) else Muted, fontSize = 16.sp); inner() },
+        )
+    }
+}
+
+@Suppress("unused")
+private fun unusedFill() = Modifier.fillMaxSize()

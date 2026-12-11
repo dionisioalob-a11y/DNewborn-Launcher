@@ -1,0 +1,488 @@
+package com.dnewborn.launcher
+
+import android.media.AudioManager
+import android.media.ToneGenerator
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.ChevronLeft
+import androidx.compose.material.icons.filled.ChevronRight
+import androidx.compose.material.icons.filled.Pause
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.delay
+import java.time.DayOfWeek
+import java.time.LocalDate
+import java.time.YearMonth
+import java.time.format.TextStyle as JTextStyle
+import java.util.Locale
+import kotlin.math.PI
+import kotlin.math.cos
+import kotlin.math.sin
+
+// ---------------- Music ----------------
+
+@Composable
+fun MusicScreen(state: LauncherState, onBack: () -> Unit) {
+    var part by remember { mutableStateOf(state.section) }
+    var playing by remember { mutableStateOf<Int?>(null) }
+
+    AppScreen("Music", "Repertoire · your part: $part", onBack, overlay = {
+        val p = playing
+        if (p != null) {
+            Column(
+                Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(12.dp).fillMaxWidth()
+                    .clip(RoundedCornerShape(22.dp)).background(Ink).padding(horizontal = 16.dp, vertical = 14.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text(SONGS[p].title, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+                        Text("$part part · practice track", color = Light, fontSize = 12.sp)
+                    }
+                    Box(Modifier.size(44.dp).clip(CircleShape).background(Color.White).clickable { playing = null }, contentAlignment = Alignment.Center) {
+                        Icon(Icons.Filled.Pause, "Pause", tint = Ink)
+                    }
+                }
+                Box(Modifier.fillMaxWidth().height(4.dp).clip(RoundedCornerShape(2.dp)).background(Color(0xFF3A3A3A))) {
+                    Box(Modifier.fillMaxWidth(0.38f).height(4.dp).background(Color.White))
+                }
+            }
+        }
+    }) {
+        Spacer(Modifier.height(14.dp))
+        ChipRow(SECTIONS, part) { part = it }
+        LazyColumn(
+            Modifier.weight(1f).fillMaxWidth(),
+            contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 12.dp, bottom = 140.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            itemsIndexed(SONGS) { i, s ->
+                val on = playing == i
+                Row(
+                    Modifier.fillMaxWidth().card(16.dp, if (on) Ink else Line).clickable { playing = if (on) null else i }.padding(12.dp),
+                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    Box(
+                        Modifier.size(44.dp).clip(CircleShape).background(if (on) Ink else Color.White).border(1.dp, Ink, CircleShape),
+                        contentAlignment = Alignment.Center,
+                    ) { Icon(if (on) Icons.Filled.Pause else Icons.Filled.PlayArrow, null, tint = if (on) Color.White else Ink) }
+                    Column(Modifier.weight(1f)) {
+                        Text(s.title, color = Ink, fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
+                        Text("${s.kind} · ${s.bpm} BPM", color = Muted, fontSize = 13.sp)
+                    }
+                    Text(s.length, color = Muted, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                }
+            }
+        }
+    }
+}
+
+// ---------------- Drill ----------------
+
+private val DRILL_IDS = listOf("S1", "S2", "S3", "S4", "T1", "T2", "T3", "D1", "D2", "D3", "G1", "G2", "G3", "L1", "L2", "L3")
+
+private data class DrillSet(val name: String, val tip: String, val pos: (Int) -> Pair<Float, Float>)
+
+private val DRILL_SETS = listOf(
+    DrillSet("Block, step off", "Second row, left of centre. Step off on beat 1.") { i -> Pair(0.16f + (i % 4) * 0.23f, 0.18f + (i / 4) * 0.19f) },
+    DrillSet("Wedge", "Slide 2 steps forward and 1 right into the wedge.") { i ->
+        val r = i / 4; val c = i % 4
+        Pair(0.5f + (c - 1.5f) * (0.11f + r * 0.065f), 0.2f + r * 0.19f)
+    },
+    DrillSet("Two files", "Peel to the left file, 4 steps apart.") { i -> Pair(if (i % 2 == 1) 0.71f else 0.29f, 0.14f + (i / 2) * 0.1f) },
+    DrillSet("Circle, drum feature", "Face in. Drums in the inner ring, bugles and lyres outside.") { i ->
+        val inner = i < 10
+        val n = if (inner) 10 else 6
+        val k = if (inner) i else i - 10
+        val a = k.toDouble() / n * 2 * PI
+        val rx = if (inner) 0.24 else 0.4
+        val ry = if (inner) 0.19 else 0.39
+        Pair((0.5 + cos(a) * rx).toFloat(), (0.5 + sin(a) * ry).toFloat())
+    },
+)
+
+@Composable
+fun DrillScreen(onBack: () -> Unit) {
+    var set by remember { mutableIntStateOf(0) }
+    val s = DRILL_SETS[set]
+
+    AppScreen("Drill", "Parade formation · you are S2", onBack) {
+        Column(Modifier.weight(1f).fillMaxWidth().padding(20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+            Row(verticalAlignment = Alignment.Bottom) {
+                Text("SET ${set + 1}", style = Racing, fontSize = 30.sp, color = Ink)
+                Text(" / ${DRILL_SETS.size}", style = Racing, fontSize = 20.sp, color = Muted, modifier = Modifier.weight(1f))
+                Text(s.name, color = Muted, fontSize = 14.sp)
+            }
+            BoxWithConstraints(Modifier.fillMaxWidth().weight(1f).card()) {
+                val w = maxWidth
+                val h = maxHeight
+                Canvas(Modifier.fillMaxSize()) {
+                    val stepX = size.width / 10f
+                    val stepY = size.height / 10f
+                    for (k in 1..9) {
+                        drawLine(Color(0xFFEEEDE9), Offset(k * stepX, 0f), Offset(k * stepX, size.height), 2f)
+                        drawLine(Color(0xFFEEEDE9), Offset(0f, k * stepY), Offset(size.width, k * stepY), 2f)
+                    }
+                }
+                Text("FRONT · AUDIENCE", color = Muted, fontSize = 11.sp, fontWeight = FontWeight.Bold, modifier = Modifier.align(Alignment.TopCenter).padding(top = 8.dp))
+                DRILL_IDS.forEachIndexed { i, id ->
+                    val p = s.pos(i)
+                    val me = id == "S2"
+                    val d = if (me) 34.dp else 22.dp
+                    val x by animateDpAsState(w * p.first - d / 2, tween(500), label = "x$i")
+                    val y by animateDpAsState(h * p.second - d / 2, tween(500), label = "y$i")
+                    Box(
+                        Modifier.offset(x, y).size(d).clip(CircleShape)
+                            .background(if (me) YouOrange else if (i < 10) Ink else Color.White)
+                            .border(2.dp, Ink, CircleShape),
+                        contentAlignment = Alignment.Center,
+                    ) { if (me) Text("YOU", color = Ink, fontSize = 9.sp, fontWeight = FontWeight.Black) }
+                }
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                Legend(Ink, false, "Drums"); Legend(Color.White, true, "Bugle & lyre"); Legend(YouOrange, true, "You")
+            }
+            Text("Your move: ${s.tip}", color = Ink, fontSize = 14.sp, lineHeight = 20.sp, modifier = Modifier.fillMaxWidth().card(14.dp).padding(horizontal = 14.dp, vertical = 12.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                BigButton("Previous set", { set = (set + DRILL_SETS.size - 1) % DRILL_SETS.size }, Modifier.weight(1f), filled = false)
+                BigButton("Next set", { set = (set + 1) % DRILL_SETS.size }, Modifier.weight(1f))
+            }
+        }
+    }
+}
+
+@Composable
+private fun Legend(c: Color, ring: Boolean, label: String) {
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        Box(Modifier.size(12.dp).clip(CircleShape).background(c).then(if (ring) Modifier.border(2.dp, Ink, CircleShape) else Modifier))
+        Text(label, color = Muted, fontSize = 12.sp)
+    }
+}
+
+// ---------------- Check-in ----------------
+
+@Composable
+fun CheckInScreen(onBack: () -> Unit) {
+    var done by remember { mutableStateOf(false) }
+    val streak = if (done) 13 else 12
+    AppScreen("Check-in", "Show this to the officer at practice or call time", onBack) {
+        Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+            Column(Modifier.fillMaxWidth().card(22.dp).padding(20.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                if (!done) {
+                    Canvas(Modifier.size(210.dp)) {
+                        val n = 9
+                        val c = size.width / n
+                        for (r in 0 until n) for (col in 0 until n) {
+                            val finder = (r < 3 && col < 3) || (r < 3 && col > 5) || (r > 5 && col < 3)
+                            val on = if (finder) !((r == 1 || r == 7) && (col == 1 || col == 7)) else (r * 7 + col * 3 + r * col) % 5 < 2
+                            if (on) drawRect(Ink, Offset(col * c + 1.5f, r * c + 1.5f), Size(c - 3f, c - 3f))
+                        }
+                    }
+                    Text("Your check-in code", color = Ink, fontWeight = FontWeight.Bold, fontSize = 17.sp)
+                    Text("Refreshes every 30 seconds", color = Muted, fontSize = 13.sp)
+                    BigButton("Simulate officer scan", { done = true }, Modifier.width(240.dp))
+                } else {
+                    Box(Modifier.padding(top = 24.dp).size(96.dp).clip(CircleShape).background(Ink), contentAlignment = Alignment.Center) {
+                        Icon(Icons.Filled.Check, null, tint = Color.White, modifier = Modifier.size(44.dp))
+                    }
+                    Text("YOU’RE CHECKED IN", style = Racing, fontSize = 30.sp, color = Ink)
+                    Text("Weekly practice · on time. Streak extended to $streak practices.", color = Muted, fontSize = 14.sp)
+                    BigButton("Show code again", { done = false }, Modifier.width(200.dp), filled = false)
+                }
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Stat("$streak", "Streak", Modifier.weight(1f).card(16.dp))
+                Stat("95%", "This year", Modifier.weight(1f).card(16.dp))
+                Stat("2", "Late", Modifier.weight(1f).card(16.dp))
+            }
+        }
+    }
+}
+
+// ---------------- Metronome ----------------
+
+@Composable
+fun MetronomeScreen(onBack: () -> Unit) {
+    var bpm by remember { mutableIntStateOf(120) }
+    var sig by remember { mutableIntStateOf(4) }
+    var running by remember { mutableStateOf(false) }
+    var beat by remember { mutableIntStateOf(-1) }
+    val tone = remember { ToneGenerator(AudioManager.STREAM_MUSIC, 90) }
+    DisposableEffect(Unit) { onDispose { tone.release() } }
+
+    LaunchedEffect(running, bpm, sig) {
+        beat = -1
+        val period = 60_000_000_000L / bpm
+        var next = System.nanoTime()
+        while (running) {
+            beat = (beat + 1) % sig
+            tone.startTone(if (beat == 0) ToneGenerator.TONE_PROP_BEEP2 else ToneGenerator.TONE_PROP_BEEP, 40)
+            // Schedule from the clock, not from now: a late beat must not push every later beat back.
+            next += period
+            delay((next - System.nanoTime()) / 1_000_000)
+        }
+    }
+    val feel = when { bpm < 90 -> "Ballad"; bpm < 126 -> "Parade"; else -> "Street beat" }
+
+    Column(Modifier.fillMaxSize().background(Ink).statusBarsPadding().navigationBarsPadding()) {
+        Column(Modifier.padding(start = 20.dp, end = 20.dp, top = 4.dp, bottom = 18.dp)) {
+            Text("‹ Home", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.heightIn(min = 44.dp).clickable(onClick = onBack).padding(vertical = 12.dp))
+            Text("METRONOME", style = Racing, fontSize = 36.sp, color = Color.White)
+        }
+        Box(Modifier.fillMaxWidth().height(10.dp).checker(Ink, Color.White, 10.dp))
+        Column(Modifier.weight(1f).fillMaxWidth().padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(28.dp)) {
+            Spacer(Modifier.height(8.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
+                repeat(sig) { i ->
+                    val hit = running && i == beat
+                    Box(Modifier.size(if (i == 0) 30.dp else 22.dp).clip(CircleShape).background(if (hit) Color.White else Color.Transparent).border(2.dp, Color.White, CircleShape))
+                }
+            }
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Text("$bpm", style = Racing, fontSize = 110.sp, color = Color.White, lineHeight = 110.sp)
+                Text("BPM · ${feel.uppercase()}", color = Light, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 2.sp)
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(18.dp)) {
+                listOf(-5, -1, 1, 5).forEach { d ->
+                    Box(
+                        Modifier.size(56.dp).clip(CircleShape).border(2.dp, Color.White, CircleShape).clickable { bpm = (bpm + d).coerceIn(40, 220) },
+                        contentAlignment = Alignment.Center,
+                    ) { Text(if (d > 0) "+$d" else "−${-d}", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 16.sp) }
+                }
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                listOf(2, 3, 4).forEach { n -> Pill("$n/4", sig == n, { sig = n }, Modifier.weight(1f), dark = true) }
+            }
+            Spacer(Modifier.weight(1f))
+            Box(
+                Modifier.fillMaxWidth().height(60.dp).clip(RoundedCornerShape(18.dp)).background(Color.White).clickable { running = !running },
+                contentAlignment = Alignment.Center,
+            ) { Text(if (running) "STOP" else "START", style = Racing, fontSize = 26.sp, color = Ink) }
+        }
+    }
+}
+
+// ---------------- News ----------------
+
+@Composable
+fun NewsScreen(onBack: () -> Unit) {
+    val seen = remember { mutableStateMapOf<Int, Boolean>() }
+    AppScreen("News", "Announcements from the officers", onBack) {
+        LazyColumn(
+            Modifier.weight(1f).fillMaxWidth(),
+            contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 16.dp, bottom = 24.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            itemsIndexed(NEWS) { i, p ->
+                val s = seen[i] == true
+                Column(Modifier.fillMaxWidth().card(18.dp, if (p.pinned) Ink else Line).padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Initials(p.author.substringBefore(" ·") + " " + p.initials.drop(1), 36.dp)
+                        Column(Modifier.weight(1f)) {
+                            Text(p.author, color = Ink, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                            Text(p.whenText, color = Muted, fontSize = 12.sp)
+                        }
+                        if (p.pinned) Tag("PINNED")
+                    }
+                    Text(p.title, color = Ink, fontWeight = FontWeight.Bold, fontSize = 16.sp)
+                    Text(p.body, color = Color(0xFF33363B), fontSize = 14.sp, lineHeight = 21.sp)
+                    Pill(if (s) "Seen ✓" else "Mark as seen", s, { seen[i] = !s })
+                }
+            }
+        }
+    }
+}
+
+// ---------------- Trips ----------------
+
+@Composable
+fun TripsScreen(onBack: () -> Unit) {
+    val legs = listOf(
+        "[Time]" to "Assemble at [practice venue], load instruments",
+        "[Time]" to "Ferry: Santa Fe port → Hagnaya port",
+        "[Time]" to "Bus: Hagnaya → Cebu City",
+        "[Time]" to "Arrive, change into uniform, warm up",
+    )
+    val items = listOf("Racer uniform & white shoes", "Shades", "Sticks / mallets", "Water bottle", "Ferry fare & snacks", "Valid ID")
+    val done = remember { mutableStateMapOf(0 to true, 2 to true) }
+
+    AppScreen("Trips", "Bantayan → Cebu City · Sinulog contingent", onBack) {
+        Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Column(Modifier.fillMaxWidth().card().padding(16.dp)) {
+                SectionLabel("Travel plan")
+                legs.forEachIndexed { i, (time, what) ->
+                    Row(Modifier.height(64.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Column(Modifier.width(14.dp).padding(top = 14.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                            Box(Modifier.size(12.dp).clip(CircleShape).background(Ink))
+                            if (i < legs.size - 1) Box(Modifier.width(2.dp).weight(1f).background(Ink))
+                        }
+                        Column(Modifier.padding(top = 10.dp)) {
+                            Text(time, color = Muted, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                            Text(what, color = Ink, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                        }
+                    }
+                }
+            }
+            Column(Modifier.fillMaxWidth().card().padding(16.dp)) {
+                Row {
+                    Box(Modifier.weight(1f)) { SectionLabel("My packing list") }
+                    Text("${done.count { it.value }}/${items.size}", color = Ink, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                }
+                items.forEachIndexed { i, label ->
+                    val on = done[i] == true
+                    Row(
+                        Modifier.fillMaxWidth().heightIn(min = 44.dp).clickable { done[i] = !on },
+                        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        Box(
+                            Modifier.size(24.dp).clip(RoundedCornerShape(7.dp)).background(if (on) Ink else Color.White).border(2.dp, Ink, RoundedCornerShape(7.dp)),
+                            contentAlignment = Alignment.Center,
+                        ) { if (on) Icon(Icons.Filled.Check, null, tint = Color.White, modifier = Modifier.size(16.dp)) }
+                        Text(label, color = if (on) Muted else Ink, fontSize = 15.sp, textDecoration = if (on) TextDecoration.LineThrough else null)
+                    }
+                }
+            }
+            Column(Modifier.fillMaxWidth().card().padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                SectionLabel("Your seat")
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                    Text("[Seat]", style = Racing, fontSize = 40.sp, color = Ink)
+                    Text("[Bus / van] · ride with your section. Instruments go in the cargo hold.", color = Muted, fontSize = 14.sp)
+                }
+            }
+        }
+    }
+}
+
+// ---------------- Calendar ----------------
+
+@Composable
+fun CalendarScreen(onBack: () -> Unit, open: (String) -> Unit) {
+    val today = LocalDate.now()
+    var month by remember { mutableStateOf(YearMonth.from(today)) }
+    var sel by remember { mutableStateOf(today) }
+    val gigs = mapOf(LocalDate.of(2027, 1, 17) to "Sinulog contingent")
+
+    AppScreen("Calendar", null, onBack) {
+        Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(start = 20.dp, end = 20.dp, top = 14.dp, bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                NavCircle(Icons.Filled.ChevronLeft, "Previous month") { month = month.minusMonths(1); sel = month.atDay(1) }
+                Text(
+                    "${month.month.getDisplayName(JTextStyle.FULL, Locale.getDefault())} ${month.year}".uppercase(),
+                    style = Racing, fontSize = 24.sp, color = Ink, modifier = Modifier.weight(1f), textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                )
+                NavCircle(Icons.Filled.ChevronRight, "Next month") { month = month.plusMonths(1); sel = month.atDay(1) }
+            }
+            Column(Modifier.fillMaxWidth().card().padding(10.dp)) {
+                Row(Modifier.fillMaxWidth().padding(bottom = 6.dp)) {
+                    listOf("S", "M", "T", "W", "T", "F", "S").forEach {
+                        Text(it, color = Muted, fontSize = 11.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f), textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                    }
+                }
+                val lead = month.atDay(1).dayOfWeek.value % 7 // Sunday first
+                val cells = List(lead) { null } + (1..month.lengthOfMonth()).map { month.atDay(it) }
+                cells.chunked(7).forEach { week ->
+                    Row(Modifier.fillMaxWidth()) {
+                        week.forEach { d ->
+                            Box(Modifier.weight(1f).aspectRatio(1f).padding(1.dp)) {
+                                if (d != null) {
+                                    val on = d == sel
+                                    Column(
+                                        Modifier.fillMaxSize().clip(RoundedCornerShape(12.dp)).background(if (on) Ink else Color.Transparent).clickable { sel = d },
+                                        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
+                                    ) {
+                                        Text("${d.dayOfMonth}", color = if (on) Color.White else Ink, fontSize = 14.sp, fontWeight = if (d == today || on) FontWeight.Black else FontWeight.Medium)
+                                        Row(Modifier.height(8.dp), horizontalArrangement = Arrangement.spacedBy(3.dp), verticalAlignment = Alignment.CenterVertically) {
+                                            if (d.dayOfWeek == DayOfWeek.SATURDAY) Box(Modifier.size(6.dp).clip(CircleShape).background(if (on) Color.White else Ink))
+                                            if (gigs.containsKey(d)) Box(Modifier.size(6.dp).background(if (on) Color.White else Ink))
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                        repeat(7 - week.size) { Spacer(Modifier.weight(1f)) }
+                    }
+                }
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                Legend(Ink, false, "Practice")
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) { Box(Modifier.size(10.dp).background(Ink)); Text("Gig", color = Muted, fontSize = 12.sp) }
+            }
+            SectionLabel("${sel.dayOfWeek.getDisplayName(JTextStyle.FULL, Locale.getDefault())}, ${sel.month.getDisplayName(JTextStyle.FULL, Locale.getDefault())} ${sel.dayOfMonth}")
+            val agenda = buildList {
+                if (sel.dayOfWeek == DayOfWeek.SATURDAY) add(Triple("Weekly practice", "3:00 – 6:00 PM · [Practice venue]", "practice"))
+                gigs[sel]?.let { add(Triple(it, "Cebu City · tap for call time", "gigs")) }
+            }
+            if (agenda.isEmpty()) Text("Nothing scheduled. Rest those wrists.", color = Muted, fontSize = 14.sp)
+            agenda.forEach { (title, sub, screen) ->
+                Row(
+                    Modifier.fillMaxWidth().card(16.dp).clickable { open(screen) }.padding(14.dp),
+                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    Box(Modifier.width(6.dp).height(40.dp).clip(RoundedCornerShape(3.dp)).background(Ink))
+                    Column(Modifier.weight(1f)) {
+                        Text(title, color = Ink, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+                        Text(sub, color = Muted, fontSize = 13.sp)
+                    }
+                    Icon(Icons.Filled.ChevronRight, null, tint = Ink)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun NavCircle(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, onClick: () -> Unit) {
+    Box(Modifier.size(44.dp).clip(CircleShape).background(Color.White).border(1.dp, Line, CircleShape).clickable(onClick = onClick), contentAlignment = Alignment.Center) {
+        Icon(icon, label, tint = Ink)
+    }
+}
