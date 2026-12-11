@@ -1,0 +1,73 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function signedIn() { return request.auth != null; }
+    function isOwn(uid) { return signedIn() && request.auth.uid == uid; }
+    function myDoc() { return /databases/$(database)/documents/users/$(request.auth.uid); }
+    function isApproved() {
+      return signedIn() && exists(myDoc()) && get(myDoc()).data.status == "approved";
+    }
+    function isOfficer() { return isApproved() && get(myDoc()).data.officer == true; }
+    function changedOnly(keys) {
+      return request.resource.data.diff(resource.data).affectedKeys().hasOnly(keys);
+    }
+
+    match /users/{uid} {
+      // Own doc is always readable so pending/removed people can see their status.
+      allow read: if isOwn(uid) || isOfficer()
+        || (isApproved() && resource.data.status == "approved");
+      allow create: if isOwn(uid)
+        && !exists(/databases/$(database)/documents/users/$(uid))
+        && request.resource.data.keys().hasOnly(['name', 'email', 'section', 'role', 'officer',
+             'status', 'phone', 'since', 'uniformSize', 'createdAt'])
+        && request.resource.data.status == "pending"
+        && request.resource.data.officer == false
+        && (!('role' in request.resource.data) || request.resource.data.role == "Member");
+      allow update: if (isOwn(uid) && changedOnly(['name', 'section', 'phone', 'uniformSize']))
+        || (isOfficer() && request.resource.data.status in ["pending", "approved", "removed"]);
+      // No delete: removal is status "removed".
+    }
+
+    match /practices/{id} {
+      allow read: if isApproved();
+      allow write: if isOfficer();
+      match /rsvps/{uid} {
+        allow create, update: if isApproved() && isOwn(uid)
+          && request.resource.data.keys().hasOnly(['going', 'name', 'updatedAt'])
+          && request.resource.data.going is bool;
+      }
+    }
+
+    match /gigs/{id} {
+      allow read: if isApproved();
+      allow write: if isOfficer();
+      match /rsvps/{uid} {
+        allow create, update: if isApproved() && isOwn(uid)
+          && request.resource.data.keys().hasOnly(['going', 'name', 'updatedAt'])
+          && request.resource.data.going is bool;
+      }
+    }
+
+    // Collection-group read for the single rsvps listener.
+    match /{path=**}/rsvps/{uid} {
+      allow read: if isApproved();
+    }
+
+    match /news/{id} {
+      allow read: if isApproved();
+      allow write: if isOfficer();
+    }
+
+    match /bookings/{id} {
+      allow read: if isOfficer() || (isApproved() && resource.data.createdBy == request.auth.uid);
+      allow create: if isApproved()
+        && request.resource.data.keys().hasOnly(['event', 'date', 'place', 'who', 'notes',
+             'status', 'createdBy', 'createdAt'])
+        && request.resource.data.createdBy == request.auth.uid
+        && request.resource.data.status == "Pending";
+      allow update: if isOfficer() && changedOnly(['status'])
+        && request.resource.data.status in ["Pending", "Accepted", "Declined"];
+    }
+  }
+}

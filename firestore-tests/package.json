@@ -1,0 +1,16 @@
+{
+  "name": "dnewborn-firestore-tests",
+  "private": true,
+  "description": "Firestore rules tests. Run firebase commands from here with --config ../firebase.json (the npm scripts do).",
+  "scripts": {
+    "test": "firebase emulators:exec --config ../firebase.json --project demo-dnewborn --only firestore \"mocha --timeout 10000 rules.test.js\"",
+    "emulators": "firebase emulators:start --config ../firebase.json --project demo-dnewborn --only firestore,auth,ui",
+    "deploy:rules": "firebase deploy --config ../firebase.json --only firestore:rules"
+  },
+  "devDependencies": {
+    "@firebase/rules-unit-testing": "^4.0.1",
+    "firebase": "^11.0.0",
+    "firebase-tools": "^13.0.0",
+    "mocha": "^10.0.0"
+  }
+}
