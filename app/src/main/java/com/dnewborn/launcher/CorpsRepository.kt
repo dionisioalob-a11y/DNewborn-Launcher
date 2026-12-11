@@ -8,6 +8,7 @@ import androidx.compose.runtime.setValue
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
+import com.google.firebase.firestore.FirebaseFirestoreException
 import com.google.firebase.firestore.ListenerRegistration
 import com.google.firebase.firestore.MetadataChanges
 import com.google.firebase.firestore.Query
@@ -69,6 +70,8 @@ class CorpsRepository(context: Context) {
     private var meReg: ListenerRegistration? = null
     private var corpsRegs: List<ListenerRegistration> = emptyList()
     private var attachedGate: Gate? = null
+    // Survives stop() (unlike attachedGate), so a stop/start with the same gate keeps lists on screen.
+    private var lastGate: Gate? = null
 
     fun start() {
         try { auth?.addAuthStateListener(authListener) } catch (e: Exception) { fail(e) }
@@ -108,6 +111,9 @@ class CorpsRepository(context: Context) {
         if (g == attachedGate) return
         detachCorps()
         attachedGate = g
+        // Officer-only data (all users, all bookings) must vanish the moment the gate changes, e.g. on demotion.
+        if (g != lastGate) { users = emptyList(); bookings = emptyList() }
+        lastGate = g
         val d = db
         val u = uid
         if (d == null || u == null || (g != Gate.Member && g != Gate.Officer)) {
@@ -137,7 +143,10 @@ class CorpsRepository(context: Context) {
 
     private fun listen(q: Query, onData: (QuerySnapshot) -> Unit): ListenerRegistration =
         q.addSnapshotListener { s, e ->
-            if (e != null) fail(e) else if (s != null) onData(s)
+            // PERMISSION_DENIED is expected while the gate changes under a live listener; no Toast for it.
+            if (e != null) {
+                if (e.code == FirebaseFirestoreException.Code.PERMISSION_DENIED) Log.i("CorpsRepository", "listener denied", e) else fail(e)
+            } else if (s != null) onData(s)
         }
 
     private fun detachCorps() {

@@ -13,3 +13,4 @@ firestore-tests/node_modules/
 firebase-debug.log
 firestore-debug.log
 .superpowers/
+.kotlin/

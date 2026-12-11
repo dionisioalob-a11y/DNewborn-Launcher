@@ -19,6 +19,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.ImageBitmap
@@ -26,6 +27,7 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.core.util.Consumer
 import androidx.core.graphics.drawable.toBitmap
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /** An app installed on the phone, for the app drawer. */
@@ -75,8 +77,25 @@ fun LauncherApp(state: LauncherState, repo: CorpsRepository) {
     // Back goes to the home screen; on the home screen a launcher ignores Back.
     BackHandler(enabled = true) { if (screen != "home") screen = "home" }
 
+    // New sign-ins get their users doc once, as soon as the server confirms there is none (gate Joining).
+    LaunchedEffect(repo.uid, repo.gate, repo.ready) {
+        if (repo.gate == Gate.Joining && repo.ready) {
+            val (name, email) = myNameAndEmail()
+            repo.ensureMyDoc(name, email, state.section)
+        }
+    }
+    val scope = rememberCoroutineScope()
+
     if (!state.onboarded) {
-        OnboardingScreen(state, onDone = { state.finishOnboarding(); screen = "home" })
+        OnboardingScreen(state, repo, onDone = { state.finishOnboarding(); screen = "home" })
+        return
+    }
+
+    val gate = repo.gate
+    val corpsScreens = setOf("members", "practice", "gigs", "booking", "news", "calendar", "admin")
+    val allowed = if (screen == "admin") gate == Gate.Officer else gate == Gate.Member || gate == Gate.Officer
+    if (screen in corpsScreens && !allowed) {
+        CorpsGateScreen(repo, home)
         return
     }
 
@@ -93,7 +112,8 @@ fun LauncherApp(state: LauncherState, repo: CorpsRepository) {
         "trips" -> TripsScreen(home)
         "calendar" -> CalendarScreen(home, go)
         "admin" -> AdminScreen(home, go)
-        "welcome" -> OnboardingScreen(state, onDone = home)
+        "welcome" -> OnboardingScreen(state, repo, onDone = home)
+        "signin" -> OnboardingScreen(state, repo, startStep = 1, onDone = home)
         else -> HomeScreen(
             state = state,
             apps = apps,
@@ -101,6 +121,8 @@ fun LauncherApp(state: LauncherState, repo: CorpsRepository) {
             launch = { launchPackage(context, it) },
             dock = { openDockApp(context, it) },
             homePresses = homePresses,
+            gate = gate,
+            signOut = { scope.launch { signOutAll(context, repo) } },
         )
     }
 }

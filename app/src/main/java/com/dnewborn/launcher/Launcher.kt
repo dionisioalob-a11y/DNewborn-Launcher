@@ -147,6 +147,8 @@ fun HomeScreen(
     launch: (String) -> Unit,
     dock: (String) -> Unit,
     homePresses: Int = 0,
+    gate: Gate = Gate.SignedOut,
+    signOut: () -> Unit = {},
 ) {
     val t = LTheme(PRESETS[state.preset], state.dark)
     val iconShape: Shape = when (state.shape) {
@@ -166,6 +168,7 @@ fun HomeScreen(
     val days = ChronoUnit.DAYS.between(today, nextSat)
     val countdown = when (days) { 0L -> "Today"; 1L -> "Tomorrow"; else -> "in $days days" }
     val rsvpKey = "practice:$nextSat"
+    val inCorps = gate == Gate.Member || gate == Gate.Officer
     val notes = if (notesCleared) emptyList() else listOf(
         Note("New gig: Sinulog contingent", "RSVP by Sunday · tap to open", "1h", "gigs", Icons.Filled.Celebration),
         Note("Practice: bring practice pads", "Kim · Snare section", "2h", "news", Icons.Filled.Campaign),
@@ -206,7 +209,7 @@ fun HomeScreen(
                 }
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     RoundIcon(Icons.Filled.Tune, "Launcher settings", t) { overlay = "settings" }
-                    Box {
+                    if (inCorps) Box {
                         RoundIcon(Icons.Filled.Notifications, "Notifications", t) { overlay = "notes" }
                         if (notes.isNotEmpty()) {
                             Box(
@@ -219,36 +222,44 @@ fun HomeScreen(
                 }
             }
 
-            // Next practice widget
-            Column(
-                Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(t.surface)
-                    .padding(start = 16.dp, end = 16.dp, bottom = 14.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                Box(Modifier.padding(horizontal = 0.dp).fillMaxWidth().offset(x = 0.dp).height(10.dp).checker(t.badge, t.surface, 10.dp))
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("NEXT PRACTICE · LIGHTS OUT", color = t.muted, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp, modifier = Modifier.weight(1f))
-                    Box(Modifier.clip(RoundedCornerShape(8.dp)).background(t.strong).padding(horizontal = 8.dp, vertical = 3.dp)) {
-                        Text(countdown, color = t.onStrong, fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                    }
-                }
-                Row(
-                    Modifier.clip(RoundedCornerShape(12.dp)).clickable { open("practice") },
-                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
+            // Next practice widget (corps members only; others get one card saying why)
+            if (!inCorps) {
+                Text(
+                    gateMessage(gate), color = t.text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(t.surface)
+                        .clickable(enabled = gate == Gate.SignedOut) { open("signin") }.padding(18.dp),
+                )
+            } else {
+                Column(
+                    Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(t.surface)
+                        .padding(start = 16.dp, end = 16.dp, bottom = 14.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
-                    DateBox(nextSat.month.name.take(3), "%02d".format(nextSat.dayOfMonth), t.badge, t.onBadge)
-                    Column {
-                        Text("Weekly practice", color = t.text, fontWeight = FontWeight.Bold, fontSize = 16.sp)
-                        Text("Sat 3:00 PM · [Practice venue]", color = t.muted, fontSize = 13.sp)
+                    Box(Modifier.padding(horizontal = 0.dp).fillMaxWidth().offset(x = 0.dp).height(10.dp).checker(t.badge, t.surface, 10.dp))
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text("NEXT PRACTICE · LIGHTS OUT", color = t.muted, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp, modifier = Modifier.weight(1f))
+                        Box(Modifier.clip(RoundedCornerShape(8.dp)).background(t.strong).padding(horizontal = 8.dp, vertical = 3.dp)) {
+                            Text(countdown, color = t.onStrong, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                        }
                     }
+                    Row(
+                        Modifier.clip(RoundedCornerShape(12.dp)).clickable { open("practice") },
+                        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        DateBox(nextSat.month.name.take(3), "%02d".format(nextSat.dayOfMonth), t.badge, t.onBadge)
+                        Column {
+                            Text("Weekly practice", color = t.text, fontWeight = FontWeight.Bold, fontSize = 16.sp)
+                            Text("Sat 3:00 PM · [Practice venue]", color = t.muted, fontSize = 13.sp)
+                        }
+                    }
+                    ThemedRsvp(state.rsvp[rsvpKey], t) { state.rsvp[rsvpKey] = it }
                 }
-                ThemedRsvp(state.rsvp[rsvpKey], t) { state.rsvp[rsvpKey] = it }
-            }
 
-            // Small widgets
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                SmallWidget("Next gig", "[DATE]", "[Fiesta / parade]", t, Modifier.weight(1f)) { open("gigs") }
-                SmallWidget("Roster", "${MEMBERS.size}", "members · ${SECTIONS.size} sections", t, Modifier.weight(1f)) { open("members") }
+                // Small widgets
+                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    SmallWidget("Next gig", "[DATE]", "[Fiesta / parade]", t, Modifier.weight(1f)) { open("gigs") }
+                    SmallWidget("Roster", "${MEMBERS.size}", "members · ${SECTIONS.size} sections", t, Modifier.weight(1f)) { open("members") }
+                }
             }
 
             // Corps apps
@@ -326,7 +337,7 @@ fun HomeScreen(
                 }
             }
             "drawer" -> AppDrawer(t, iconShape, state.cols, apps, onClose = { overlay = null }, open = { overlay = null; open(it) }, launch = launch)
-            "settings" -> SettingsSheet(state, t, onClose = { overlay = null }, open = { overlay = null; open(it) }, dock = dock)
+            "settings" -> SettingsSheet(state, t, gate, onClose = { overlay = null }, open = { overlay = null; open(it) }, dock = dock, signOut = { overlay = null; signOut() })
             "notes" -> Scrim({ overlay = null }) {
                 Column(
                     Modifier.align(Alignment.TopCenter).statusBarsPadding().padding(12.dp).fillMaxWidth()
@@ -510,7 +521,9 @@ fun AppDrawer(
 }
 
 @Composable
-fun SettingsSheet(state: LauncherState, t: LTheme, onClose: () -> Unit, open: (String) -> Unit, dock: (String) -> Unit) {
+fun SettingsSheet(
+    state: LauncherState, t: LTheme, gate: Gate, onClose: () -> Unit, open: (String) -> Unit, dock: (String) -> Unit, signOut: () -> Unit,
+) {
     Scrim(onClose) {
         Column(
             Modifier.align(Alignment.BottomCenter).fillMaxWidth()
@@ -555,10 +568,11 @@ fun SettingsSheet(state: LauncherState, t: LTheme, onClose: () -> Unit, open: (S
                 Switch2(state.dark, t.strong)
             }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                ThemedOption("Officer tools", true, t, Modifier.weight(1f)) { open("admin") }
+                if (gate == Gate.Officer) ThemedOption("Officer tools", true, t, Modifier.weight(1f)) { open("admin") }
                 ThemedOption("Welcome screen", false, t, Modifier.weight(1f)) { open("welcome") }
             }
             ThemedOption("Set as default home app", false, t, Modifier.fillMaxWidth()) { dock("HomeSettings") }
+            if (gate != Gate.SignedOut) ThemedOption("Sign out", false, t, Modifier.fillMaxWidth(), onClick = signOut)
         }
     }
 }

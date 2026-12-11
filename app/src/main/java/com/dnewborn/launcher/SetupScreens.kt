@@ -1,5 +1,8 @@
 package com.dnewborn.launcher
 
+import android.app.Activity
+import android.widget.Toast
+
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -34,9 +37,11 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
@@ -45,6 +50,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.launch
 
 // ---------------- Officer: post practice, gig or news ----------------
 
@@ -132,12 +138,28 @@ fun AdminScreen(onBack: () -> Unit, open: (String) -> Unit) {
 // ---------------- Welcome / join ----------------
 
 @Composable
-fun OnboardingScreen(state: LauncherState, onDone: () -> Unit) {
-    var step by remember { mutableIntStateOf(0) }
-    var phone by remember { mutableStateOf("") }
-    var code by remember { mutableStateOf("") }
+fun OnboardingScreen(state: LauncherState, repo: CorpsRepository, startStep: Int = 0, onDone: () -> Unit) {
+    var step by remember { mutableIntStateOf(startStep) }
+    var busy by remember { mutableStateOf(false) }
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     val last = 3
+    val signedIn = repo.uid != null
+    val signIn: (suspend () -> Result<Unit>) -> Unit = { attempt ->
+        if (!busy) scope.launch {
+            busy = true
+            if (attempt().isFailure) Toast.makeText(context, "Couldn’t sign in. Try again.", Toast.LENGTH_SHORT).show()
+            busy = false
+        }
+    }
+    // Step 2's section goes to the user doc: update it, or create it if the doc isn't there yet.
+    val saveSection: () -> Unit = {
+        if (signedIn) scope.launch {
+            val me = repo.me
+            if (me == null) myNameAndEmail().let { (n, e) -> repo.ensureMyDoc(n, e, state.section) }
+            else if (me.section != state.section) repo.updateMyProfile(me.name, state.section, me.phone)
+        }
+    }
 
     Box(Modifier.fillMaxSize().background(Ink)) {
         Row(Modifier.align(Alignment.CenterEnd).fillMaxHeight().width(24.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -167,9 +189,17 @@ fun OnboardingScreen(state: LauncherState, onDone: () -> Unit) {
                     }
                     1 -> {
                         Text("JOIN THE CORPS", style = Racing, fontSize = 38.sp, color = Color.White)
-                        Text("Enter your mobile number. We’ll text you a code. Ask an officer for the corps code.", color = Light, fontSize = 15.sp, lineHeight = 22.sp)
-                        FormField("Mobile number", phone, { phone = it }, "09XX XXX XXXX", dark = true)
-                        FormField("Corps code", code, { code = it.uppercase() }, "e.g. DNB-2016", dark = true)
+                        if (signedIn) {
+                            Text("You’re signed in${myNameAndEmail().second.takeIf { it.isNotBlank() }?.let { " as $it" } ?: ""}. Tap NEXT.", color = Light, fontSize = 15.sp, lineHeight = 22.sp)
+                        } else {
+                            Text("Sign in with your Google account. An officer approves you before you see practice and gigs.", color = Light, fontSize = 15.sp, lineHeight = 22.sp)
+                            if (BuildConfig.DEBUG) {
+                                OutlineButton("Sign in as test officer") { signIn { signInTestUser("officer@test.dnb") } }
+                                OutlineButton("Sign in as test member") { signIn { signInTestUser("member@test.dnb") } }
+                            } else {
+                                OutlineButton("Sign in with Google") { signIn { signInWithGoogle(context as Activity) } }
+                            }
+                        }
                     }
                     2 -> {
                         Text("YOUR SECTION", style = Racing, fontSize = 38.sp, color = Color.White)
@@ -193,35 +223,41 @@ fun OnboardingScreen(state: LauncherState, onDone: () -> Unit) {
                     else -> {
                         Text("MAKE IT YOUR HOME SCREEN", style = Racing, fontSize = 38.sp, lineHeight = 40.sp, color = Color.White)
                         Text("Tap the button below. In the list, pick D’Newborn Launcher as your home app. Then press the Home button.", color = Light, fontSize = 15.sp, lineHeight = 22.sp)
-                        Box(
-                            Modifier.fillMaxWidth().height(56.dp).clip(RoundedCornerShape(16.dp)).border(2.dp, Color.White, RoundedCornerShape(16.dp))
-                                .clickable { openDockApp(context, "HomeSettings") },
-                            contentAlignment = Alignment.Center,
-                        ) { Text("Open home app settings", color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold) }
+                        OutlineButton("Open home app settings") { openDockApp(context, "HomeSettings") }
                     }
                 }
             }
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                if (step > 0) {
+                if (step > startStep) {
                     Box(
                         Modifier.height(56.dp).clip(RoundedCornerShape(16.dp)).border(1.dp, Muted, RoundedCornerShape(16.dp))
                             .clickable { step-- }.padding(horizontal = 20.dp),
                         contentAlignment = Alignment.Center,
                     ) { Text("Back", color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold) }
                 }
+                val canGo = step != 1 || signedIn
                 Box(
-                    Modifier.weight(1f).height(56.dp).clip(RoundedCornerShape(16.dp)).background(Color.White)
-                        .clickable { if (step < last) step++ else onDone() },
+                    Modifier.weight(1f).height(56.dp).alpha(if (canGo) 1f else 0.4f).clip(RoundedCornerShape(16.dp)).background(Color.White)
+                        .clickable(enabled = canGo) { if (step == 2) saveSection(); if (step < last) step++ else onDone() },
                     contentAlignment = Alignment.Center,
                 ) {
                     Text(
-                        when (step) { 0 -> "GET STARTED"; 1 -> "SEND CODE"; last -> "GO TO HOME SCREEN"; else -> "NEXT" },
+                        when (step) { 0 -> "GET STARTED"; last -> "GO TO HOME SCREEN"; else -> "NEXT" },
                         style = Racing, fontSize = 22.sp, color = Ink,
                     )
                 }
             }
         }
     }
+}
+
+@Composable
+private fun OutlineButton(label: String, onClick: () -> Unit) {
+    Box(
+        Modifier.fillMaxWidth().height(56.dp).clip(RoundedCornerShape(16.dp)).border(2.dp, Color.White, RoundedCornerShape(16.dp))
+            .clickable(onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) { Text(label, color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold) }
 }
 
 @Suppress("unused")
