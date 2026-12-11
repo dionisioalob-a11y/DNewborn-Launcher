@@ -3,7 +3,6 @@ package com.dnewborn.launcher
 import android.content.Context
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
-import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.Color
@@ -15,28 +14,6 @@ import androidx.compose.ui.graphics.Color
  */
 
 val SECTIONS = listOf("Bugle", "Double drum", "Snare", "Triple / Quadro", "Lyre")
-
-data class Practice(val title: String, val time: String, val focus: String, val going: Int)
-
-val PRACTICE_PLAN = listOf(
-    Practice("Weekly practice", "3:00 – 6:00 PM", "Street beat cadences, marching in step", 24),
-    Practice("Weekly practice", "3:00 – 6:00 PM", "Fiesta parade routine, lyre melody", 19),
-    Practice("Full ensemble", "2:00 – 7:00 PM", "Run the whole parade set, bugles and lyre with drums", 15),
-    Practice("Weekly practice", "3:00 – 6:00 PM", "Clean double drum and triple / quadro splits", 9),
-)
-
-data class Gig(val mon: String, val day: String, val kind: String, val title: String, val place: String, val call: String, val uniform: String, val last: String, val lastLabel: String)
-
-val GIGS_UPCOMING = listOf(
-    Gig("DEC", "[DD]", "Christmas parade", "[Christmas parade]", "[Town plaza], Bantayan", "[TIME]", "Racer", "Open", "RSVP"),
-    Gig("JAN", "17", "Festival", "Sinulog contingent", "Cebu City", "[TIME]", "Racer", "Open", "RSVP"),
-    Gig("[MON]", "[DD]", "Fiesta", "[Barangay fiesta]", "[Barangay], Bantayan", "[TIME]", "Racer", "Open", "RSVP"),
-    Gig("[MON]", "[DD]", "Booking", "[Private event]", "[Venue]", "[TIME]", "Casual", "Open", "RSVP"),
-)
-val GIGS_PAST = listOf(
-    Gig("[MON]", "[DD]", "Anniversary", "10 years of D’Newborn", "Bantayan", "—", "Racer", "[Result]", "Result"),
-    Gig("[MON]", "[DD]", "Contest", "[Drum corps contest]", "[Venue]", "—", "Racer", "[Result]", "Result"),
-)
 
 data class Song(val title: String, val kind: String, val bpm: Int, val length: String)
 
@@ -96,10 +73,7 @@ class LauncherState(context: Context) {
     var section by mutableStateOf(prefs.getString("section", "Snare") ?: "Snare")
         private set
 
-    /** RSVPs keyed by item id, e.g. "practice:2026-12-12" or "gig:u1". Kept in memory for now. */
-    val rsvp = mutableStateMapOf<String, Boolean>()
-
-    /** Booking requests, newest first. Kept in memory for now, like RSVPs. */
+    /** Booking requests, newest first. Kept in memory for now. */
     val bookings = mutableStateListOf<BookingReq>().apply { addAll(BOOKINGS) }
 
     @JvmName("savePreset") fun setPreset(v: Int) { preset = v; prefs.edit().putInt("preset", v).apply() }

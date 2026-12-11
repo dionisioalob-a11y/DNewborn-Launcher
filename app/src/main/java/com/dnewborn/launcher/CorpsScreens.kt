@@ -20,7 +20,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -56,9 +55,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.rememberCoroutineScope
 import kotlinx.coroutines.launch
-import java.time.DayOfWeek
 import java.time.LocalDate
-import java.time.temporal.TemporalAdjusters
 
 @Composable
 fun SearchField(value: String, onChange: (String) -> Unit, hint: String) {
@@ -100,9 +97,7 @@ fun MembersScreen(repo: CorpsRepository, onBack: () -> Unit) {
     var confirmRemove by remember { mutableStateOf<UserDoc?>(null) }
     val context = androidx.compose.ui.platform.LocalContext.current
     val scope = rememberCoroutineScope()
-    LaunchedEffect(repo.lastError) {
-        repo.lastError?.let { Toast.makeText(context, it, Toast.LENGTH_LONG).show(); repo.lastError = null }
-    }
+    ShowErrors(repo)
     val officer = repo.gate == Gate.Officer
     val total = rosterOf(repo.users, "All", "").size
     val list = rosterOf(repo.users, section, query)
@@ -268,13 +263,43 @@ fun Tag(text: String, dark: Boolean = true) {
 
 // ---------------- Practice ----------------
 
+/** Shows a write or listener failure from [repo] as a Toast, once. */
 @Composable
-fun PracticeScreen(state: LauncherState, onBack: () -> Unit, onAdd: () -> Unit) {
-    val first = LocalDate.now().with(TemporalAdjusters.nextOrSame(DayOfWeek.SATURDAY))
-    val going = PRACTICE_PLAN.indices.count { state.rsvp["practice:${first.plusWeeks(it.toLong())}"] == true }
+fun ShowErrors(repo: CorpsRepository) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    LaunchedEffect(repo.lastError) {
+        repo.lastError?.let { Toast.makeText(context, it, Toast.LENGTH_LONG).show(); repo.lastError = null }
+    }
+}
 
-    AppScreen("Practice", "You’re going to $going of ${PRACTICE_PLAN.size} · every Saturday", onBack, overlay = {
-        Row(
+/** Officer-only Edit and Delete links for a practice or gig card; Delete asks first. */
+@Composable
+fun EditDeleteRow(title: String, onEdit: () -> Unit, onDelete: () -> Unit) {
+    var confirm by remember { mutableStateOf(false) }
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+        TextButton(onEdit) { Text("Edit", color = Ink, fontWeight = FontWeight.Bold) }
+        TextButton({ confirm = true }) { Text("Delete", color = Ink, fontWeight = FontWeight.Bold) }
+    }
+    if (confirm) AlertDialog(
+        onDismissRequest = { confirm = false },
+        title = { Text("Delete “$title”?") },
+        text = { Text("It disappears from every member’s launcher.") },
+        confirmButton = { TextButton({ confirm = false; onDelete() }) { Text("Delete") } },
+        dismissButton = { TextButton({ confirm = false }) { Text("Cancel") } },
+    )
+}
+
+@Composable
+fun PracticeScreen(repo: CorpsRepository, onBack: () -> Unit, onAdd: () -> Unit, onEdit: (PostEdit) -> Unit) {
+    val scope = rememberCoroutineScope()
+    ShowErrors(repo)
+    val officer = repo.gate == Gate.Officer
+    val list = upcomingPractices(repo.practices, LocalDate.now())
+    val mine = { p: PracticeDoc -> repo.rsvps["practices/${p.id}"]?.get(repo.uid) }
+    val going = list.count { mine(it) == true }
+
+    AppScreen("Practice", "You’re going to $going of ${list.size}", onBack, overlay = {
+        if (officer) Row(
             Modifier.align(Alignment.BottomEnd).navigationBarsPadding().padding(20.dp).height(56.dp)
                 .shadow(8.dp, RoundedCornerShape(28.dp)).clip(RoundedCornerShape(28.dp)).background(Ink)
                 .clickable(onClick = onAdd).padding(horizontal = 20.dp),
@@ -289,24 +314,24 @@ fun PracticeScreen(state: LauncherState, onBack: () -> Unit, onAdd: () -> Unit) 
             contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 16.dp, bottom = 100.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            itemsIndexed(PRACTICE_PLAN) { i, p ->
-                val d = first.plusWeeks(i.toLong())
-                val key = "practice:$d"
-                val v = state.rsvp[key]
+            if (list.isEmpty()) item { Text("No practices posted yet", color = Muted, fontSize = 14.sp, modifier = Modifier.padding(vertical = 40.dp)) }
+            items(list, key = { it.id }) { p ->
+                val path = "practices/${p.id}"
                 Column(Modifier.fillMaxWidth().card().padding(14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                        DateBox(d.month.name.take(3), "%02d".format(d.dayOfMonth))
+                        DateBox(p.date.month.name.take(3), "%02d".format(p.date.dayOfMonth))
                         Column {
                             Text(p.title, color = Ink, fontWeight = FontWeight.Bold, fontSize = 16.sp)
-                            Text("Sat ${p.time} · [Practice venue]", color = Muted, fontSize = 13.sp)
-                            Text("${p.going + if (v == true) 1 else 0} going", color = Muted, fontSize = 13.sp)
+                            Text(listOf(shortDate(p.date), p.time, p.place).filter { it.isNotBlank() }.joinToString(" · "), color = Muted, fontSize = 13.sp)
+                            Text("${goingCount(repo.rsvps, path)} going", color = Muted, fontSize = 13.sp)
                         }
                     }
-                    Text(
+                    if (p.focus.isNotBlank()) Text(
                         "Focus: ${p.focus}", color = Ink, fontSize = 14.sp, lineHeight = 20.sp,
                         modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Soft).padding(horizontal = 12.dp, vertical = 10.dp),
                     )
-                    RsvpRow(v) { state.rsvp[key] = it }
+                    RsvpRow(mine(p)) { scope.launch { repo.rsvp(path, it) } }
+                    if (officer) EditDeleteRow(p.title, { onEdit(PostEdit(path, p.fields())) }) { scope.launch { repo.delete(path) } }
                 }
             }
         }
@@ -316,14 +341,20 @@ fun PracticeScreen(state: LauncherState, onBack: () -> Unit, onAdd: () -> Unit) 
 // ---------------- Gigs ----------------
 
 @Composable
-fun GigsScreen(state: LauncherState, onBack: () -> Unit) {
+fun GigsScreen(repo: CorpsRepository, onBack: () -> Unit, onEdit: (PostEdit) -> Unit) {
     var tab by remember { mutableStateOf("Upcoming") }
-    var open by remember { mutableStateOf<Pair<String, Gig>?>(null) }
-    val list = if (tab == "Upcoming") GIGS_UPCOMING else GIGS_PAST
+    var openId by remember { mutableStateOf<String?>(null) }
+    val scope = rememberCoroutineScope()
+    ShowErrors(repo)
+    val officer = repo.gate == Gate.Officer
+    val today = LocalDate.now()
+    val (upcoming, past) = splitGigs(repo.gigs, today)
+    val list = if (tab == "Upcoming") upcoming else past
 
-    val sel = open
+    val sel = repo.gigs.find { it.id == openId }
     if (sel != null) {
-        GigDetail(sel.second, state.rsvp["gig:${sel.first}"], { state.rsvp["gig:${sel.first}"] = it }) { open = null }
+        val path = "gigs/${sel.id}"
+        GigDetail(sel, sel.date >= today, repo.rsvps[path]?.get(repo.uid), { scope.launch { repo.rsvp(path, it) } }) { openId = null }
         return
     }
 
@@ -334,10 +365,14 @@ fun GigsScreen(state: LauncherState, onBack: () -> Unit) {
             contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 14.dp, bottom = 24.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            itemsIndexed(list) { i, g ->
-                Column(Modifier.fillMaxWidth().card().clickable { open = (tab.take(1) + i) to g }) {
+            if (list.isEmpty()) item {
+                Text(if (tab == "Upcoming") "No gigs posted yet" else "No past gigs", color = Muted, fontSize = 14.sp, modifier = Modifier.padding(vertical = 40.dp))
+            }
+            items(list, key = { it.id }) { g ->
+                val path = "gigs/${g.id}"
+                Column(Modifier.fillMaxWidth().card().clickable { openId = g.id }) {
                     Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                        DateBox(g.mon, g.day)
+                        DateBox(g.date.month.name.take(3), "%02d".format(g.date.dayOfMonth))
                         Column {
                             SectionLabel(g.kind)
                             Text(g.title, color = Ink, fontWeight = FontWeight.Bold, fontSize = 16.sp)
@@ -346,11 +381,14 @@ fun GigsScreen(state: LauncherState, onBack: () -> Unit) {
                     }
                     Box(Modifier.fillMaxWidth().height(1.dp).background(Line))
                     Row(Modifier.fillMaxWidth()) {
-                        Cell("Call time", g.call, Modifier.weight(1f))
+                        Cell("Call time", g.callTime.ifBlank { "—" }, Modifier.weight(1f))
                         Box(Modifier.width(1.dp).height(56.dp).background(Line))
-                        Cell("Uniform", g.uniform, Modifier.weight(1f))
+                        Cell("Uniform", g.uniform.ifBlank { "—" }, Modifier.weight(1f))
                         Box(Modifier.width(1.dp).height(56.dp).background(Line))
-                        Cell(g.lastLabel, g.last, Modifier.weight(1f))
+                        Cell("Going", "${goingCount(repo.rsvps, path)}", Modifier.weight(1f))
+                    }
+                    if (officer) Box(Modifier.padding(horizontal = 6.dp)) {
+                        EditDeleteRow(g.title, { onEdit(PostEdit(path, g.fields())) }) { scope.launch { repo.delete(path) } }
                     }
                 }
             }
@@ -362,44 +400,32 @@ fun GigsScreen(state: LauncherState, onBack: () -> Unit) {
 fun Cell(label: String, value: String, modifier: Modifier) {
     Column(modifier.padding(horizontal = 12.dp, vertical = 10.dp)) {
         Text(label, color = Muted, fontSize = 11.sp)
-        Text(value, color = Ink, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+        Text(value, color = Ink, fontSize = 14.sp, fontWeight = FontWeight.Bold, maxLines = 2)
     }
 }
 
 @Composable
-fun GigDetail(g: Gig, rsvp: Boolean?, onRsvp: (Boolean) -> Unit, onBack: () -> Unit) {
-    AppScreen(g.title, "${g.kind} · ${g.mon} ${g.day}", onBack, backLabel = "Gigs") {
+fun GigDetail(g: GigDoc, upcoming: Boolean, rsvp: Boolean?, onRsvp: (Boolean) -> Unit, onBack: () -> Unit) {
+    AppScreen(g.title, "${g.kind} · ${shortDate(g.date)}", onBack, backLabel = "Gigs") {
         Column(
             Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(start = 20.dp, end = 20.dp, top = 16.dp, bottom = 24.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Column(Modifier.fillMaxWidth().card().padding(horizontal = 16.dp, vertical = 4.dp)) {
-                listOf("Call time" to g.call, "Assembly point" to "[Assembly point]", "Venue" to g.place, "Uniform" to g.uniform).forEachIndexed { i, (k, v) ->
+                val rows = listOf("Date" to shortDate(g.date), "Call time" to g.callTime, "Venue" to g.place).filter { it.second.isNotBlank() }
+                rows.forEachIndexed { i, (k, v) ->
                     Row(Modifier.fillMaxWidth().padding(vertical = 12.dp)) {
                         Text(k, color = Muted, fontSize = 14.sp, modifier = Modifier.weight(1f))
                         Text(v, color = Ink, fontSize = 14.sp, fontWeight = FontWeight.Bold)
                     }
-                    if (i < 3) Box(Modifier.fillMaxWidth().height(1.dp).background(Line))
+                    if (i < rows.size - 1) Box(Modifier.fillMaxWidth().height(1.dp).background(Line))
                 }
             }
-            Column(Modifier.fillMaxWidth().card().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                SectionLabel("Parade route")
-                listOf("[Start point]", "[Main street]", "[Finish · plaza]").forEachIndexed { i, stop ->
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        when (i) {
-                            0 -> Box(Modifier.size(12.dp).clip(CircleShape).background(Ink))
-                            1 -> Box(Modifier.size(12.dp).clip(CircleShape).border(2.dp, Ink, CircleShape))
-                            else -> Box(Modifier.size(12.dp).checker(Ink, Color.White, 6.dp).border(1.dp, Ink))
-                        }
-                        Text(stop, color = Ink, fontSize = 14.sp)
-                    }
-                }
+            if (g.uniform.isNotBlank()) Column(Modifier.fillMaxWidth().card().padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                SectionLabel("Uniform & what to bring")
+                Text(g.uniform, color = Ink, fontSize = 14.sp, lineHeight = 21.sp)
             }
-            Column(Modifier.fillMaxWidth().card().padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                SectionLabel("Bring")
-                Text("Full racer uniform, white shoes, shades, own sticks and mallets, water bottle.", color = Ink, fontSize = 14.sp, lineHeight = 21.sp)
-            }
-            RsvpRow(rsvp, onRsvp)
+            if (upcoming) RsvpRow(rsvp, onRsvp)
         }
     }
 }

@@ -89,4 +89,50 @@ class CorpsTest {
         assertEquals(listOf("Ana Lim"), rosterOf(all, "All", "  an ").map { it.name })
         assertTrue(rosterOf(all, "Lyre", "zed").isEmpty())
     }
+
+    @Test fun shortDateFormat() {
+        assertEquals("Sat, Jan 9", shortDate(LocalDate.of(2027, 1, 9)))
+        assertEquals("Fri, Dec 11", shortDate(LocalDate.of(2026, 12, 11)))
+    }
+
+    @Test fun countdownLabels() {
+        val today = LocalDate.of(2026, 12, 11)
+        assertEquals("Today", countdown(today, today))
+        assertEquals("Tomorrow", countdown(today, LocalDate.of(2026, 12, 12)))
+        assertEquals("In 8 days", countdown(today, LocalDate.of(2026, 12, 19)))
+    }
+
+    @Test fun upcomingPracticesFilterAndSort() {
+        val l = listOf(pr("2026-12-19"), pr("2026-12-05"), pr("2026-12-11"))
+        assertEquals(listOf("2026-12-11", "2026-12-19"), upcomingPractices(l, LocalDate.of(2026, 12, 11)).map { it.date.toString() })
+    }
+
+    @Test fun goingCounts() {
+        val r = mapOf("practices/a" to mapOf("u1" to true, "u2" to false, "u3" to true))
+        assertEquals(2, goingCount(r, "practices/a"))
+        assertEquals(0, goingCount(r, "practices/b"))
+    }
+
+    @Test fun pickerMillisRoundTrip() {
+        val d = LocalDate.of(2027, 1, 9)
+        assertEquals(1799452800000L, pickerMillis(d))
+        assertEquals(d, dateFromPicker(pickerMillis(d)))
+        assertEquals(d, dateFromPicker(1799452800000L + 23 * 3_600_000L))
+    }
+
+    @Test fun postFieldNames() {
+        assertEquals(
+            mapOf("title" to "T", "date" to "2026-12-20", "time" to "3:00 PM", "place" to "Gym", "focus" to "F"),
+            postFields("practices", "T", "2026-12-20", "3:00 PM", "Gym", "F", "Parade"),
+        )
+        assertEquals(
+            mapOf("kind" to "Parade", "title" to "T", "date" to "2026-12-20", "place" to "Gym", "callTime" to "9:00 AM", "uniform" to "Racer"),
+            postFields("gigs", "T", "2026-12-20", "9:00 AM", "Gym", "Racer", "Parade"),
+        )
+        assertEquals(mapOf("title" to "T", "body" to "B"), postFields("news", "T", "", "", "", "B", ""))
+        val p = PracticeDoc("x", "T", LocalDate.of(2026, 12, 20), "3:00 PM", "Gym", "F")
+        assertEquals(postFields("practices", "T", "2026-12-20", "3:00 PM", "Gym", "F", ""), p.fields())
+        val g = GigDoc("x", "Parade", "T", LocalDate.of(2026, 12, 20), "Gym", "9:00 AM", "Racer")
+        assertEquals(postFields("gigs", "T", "2026-12-20", "9:00 AM", "Gym", "Racer", "Parade"), g.fields())
+    }
 }

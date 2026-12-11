@@ -60,6 +60,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -79,12 +80,11 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.delay
-import java.time.DayOfWeek
+import kotlinx.coroutines.launch
 import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
-import java.time.temporal.ChronoUnit
-import java.time.temporal.TemporalAdjusters
+import java.util.Locale
 
 data class CorpsApp(val label: String, val key: String, val icon: ImageVector)
 
@@ -142,6 +142,7 @@ data class Note(val title: String, val sub: String, val whenText: String, val sc
 @Composable
 fun HomeScreen(
     state: LauncherState,
+    repo: CorpsRepository,
     apps: List<InstalledApp>,
     open: (String) -> Unit,
     launch: (String) -> Unit,
@@ -165,10 +166,8 @@ fun HomeScreen(
         while (true) { now = LocalDateTime.now(); delay(1000) }
     }
     val today = now.toLocalDate()
-    val nextSat = today.with(TemporalAdjusters.nextOrSame(DayOfWeek.SATURDAY))
-    val days = ChronoUnit.DAYS.between(today, nextSat)
-    val countdown = when (days) { 0L -> "Today"; 1L -> "Tomorrow"; else -> "in $days days" }
-    val rsvpKey = "practice:$nextSat"
+    val practice = nextPractice(repo.practices, today)
+    val scope = rememberCoroutineScope()
     val inCorps = gate == Gate.Member || gate == Gate.Officer
     val notes = if (notesCleared) emptyList() else listOf(
         Note("New gig: Sinulog contingent", "RSVP by Sunday · tap to open", "1h", "gigs", Icons.Filled.Celebration),
@@ -239,26 +238,42 @@ fun HomeScreen(
                     Box(Modifier.padding(horizontal = 0.dp).fillMaxWidth().offset(x = 0.dp).height(10.dp).checker(t.badge, t.surface, 10.dp))
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text("NEXT PRACTICE · LIGHTS OUT", color = t.muted, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp, modifier = Modifier.weight(1f))
-                        Box(Modifier.clip(RoundedCornerShape(8.dp)).background(t.strong).padding(horizontal = 8.dp, vertical = 3.dp)) {
-                            Text(countdown, color = t.onStrong, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                        if (practice != null) Box(Modifier.clip(RoundedCornerShape(8.dp)).background(t.strong).padding(horizontal = 8.dp, vertical = 3.dp)) {
+                            Text(countdown(today, practice.date), color = t.onStrong, fontSize = 12.sp, fontWeight = FontWeight.Bold)
                         }
                     }
-                    Row(
-                        Modifier.clip(RoundedCornerShape(12.dp)).clickable { open("practice") },
-                        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    ) {
-                        DateBox(nextSat.month.name.take(3), "%02d".format(nextSat.dayOfMonth), t.badge, t.onBadge)
-                        Column {
-                            Text("Weekly practice", color = t.text, fontWeight = FontWeight.Bold, fontSize = 16.sp)
-                            Text("Sat 3:00 PM · [Practice venue]", color = t.muted, fontSize = 13.sp)
+                    if (practice == null) {
+                        Text(
+                            "No practice posted yet", color = t.text, fontWeight = FontWeight.Bold, fontSize = 16.sp,
+                            modifier = Modifier.clip(RoundedCornerShape(12.dp)).clickable { open("practice") },
+                        )
+                    } else {
+                        val path = "practices/${practice.id}"
+                        Row(
+                            Modifier.clip(RoundedCornerShape(12.dp)).clickable { open("practice") },
+                            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        ) {
+                            DateBox(practice.date.month.name.take(3), "%02d".format(practice.date.dayOfMonth), t.badge, t.onBadge)
+                            Column {
+                                Text(practice.title, color = t.text, fontWeight = FontWeight.Bold, fontSize = 16.sp)
+                                Text(
+                                    listOf(practice.date.format(DateTimeFormatter.ofPattern("EEE", Locale.ENGLISH)), practice.time, practice.place)
+                                        .filter { it.isNotBlank() }.joinToString(" · "),
+                                    color = t.muted, fontSize = 13.sp,
+                                )
+                            }
                         }
+                        ThemedRsvp(repo.rsvps[path]?.get(repo.uid), t) { scope.launch { repo.rsvp(path, it) } }
                     }
-                    ThemedRsvp(state.rsvp[rsvpKey], t) { state.rsvp[rsvpKey] = it }
                 }
 
                 // Small widgets
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    SmallWidget("Next gig", "[DATE]", "[Fiesta / parade]", t, Modifier.weight(1f)) { open("gigs") }
+                    val gig = splitGigs(repo.gigs, today).first.firstOrNull()
+                    SmallWidget(
+                        "Next gig", gig?.date?.format(DateTimeFormatter.ofPattern("MMM d", Locale.ENGLISH))?.uppercase() ?: "—",
+                        gig?.title ?: "No gigs yet", t, Modifier.weight(1f),
+                    ) { open("gigs") }
                     SmallWidget("Roster", "$rosterCount", "members · ${SECTIONS.size} sections", t, Modifier.weight(1f)) { open("members") }
                 }
             }

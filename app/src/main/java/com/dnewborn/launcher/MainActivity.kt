@@ -63,7 +63,10 @@ fun LauncherApp(state: LauncherState, repo: CorpsRepository) {
 
     LaunchedEffect(Unit) { apps = loadInstalledApps(context) }
 
-    val go: (String) -> Unit = { screen = it }
+    // The post being edited on the "admin" screen; any other navigation clears it.
+    var editing by remember { mutableStateOf<PostEdit?>(null) }
+    val go: (String) -> Unit = { editing = null; screen = it }
+    val edit: (PostEdit) -> Unit = { editing = it; screen = "admin" }
     val home: () -> Unit = { screen = "home" }
     var homePresses by remember { mutableIntStateOf(0) }
     // singleTask: the Home button re-delivers an intent to this activity instead of recreating it.
@@ -101,8 +104,8 @@ fun LauncherApp(state: LauncherState, repo: CorpsRepository) {
 
     when (screen) {
         "members" -> MembersScreen(repo, home)
-        "practice" -> PracticeScreen(state, home, onAdd = { go("admin") })
-        "gigs" -> GigsScreen(state, home)
+        "practice" -> PracticeScreen(repo, home, onAdd = { go("admin") }, onEdit = edit)
+        "gigs" -> GigsScreen(repo, home, onEdit = edit)
         "booking" -> BookingScreen(state, home)
         "music" -> MusicScreen(state, home)
         "drill" -> DrillScreen(home)
@@ -111,11 +114,12 @@ fun LauncherApp(state: LauncherState, repo: CorpsRepository) {
         "news" -> NewsScreen(home)
         "trips" -> TripsScreen(home)
         "calendar" -> CalendarScreen(home, go)
-        "admin" -> AdminScreen(home, go)
+        "admin" -> AdminScreen(repo, home, go, editing)
         "welcome" -> OnboardingScreen(state, repo, onDone = home)
         "signin" -> OnboardingScreen(state, repo, startStep = 1, onDone = home)
         else -> HomeScreen(
             state = state,
+            repo = repo,
             apps = apps,
             open = go,
             launch = { launchPackage(context, it) },

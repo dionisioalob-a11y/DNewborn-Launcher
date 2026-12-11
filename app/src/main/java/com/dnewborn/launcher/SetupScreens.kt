@@ -30,7 +30,12 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material3.DatePicker
+import androidx.compose.material3.DatePickerDialog
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -51,56 +56,97 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.launch
+import java.time.LocalDate
 
 // ---------------- Officer: post practice, gig or news ----------------
 
-@Composable
-fun AdminScreen(onBack: () -> Unit, open: (String) -> Unit) {
-    var kind by remember { mutableStateOf("Practice") }
-    var title by remember { mutableStateOf("Weekly practice") }
-    var date by remember { mutableStateOf("") }
-    var time by remember { mutableStateOf("3:00 PM") }
-    var place by remember { mutableStateOf("") }
-    var note by remember { mutableStateOf("") }
-    var push by remember { mutableStateOf(true) }
-    var group by remember { mutableStateOf("Everyone") }
-    var posted by remember { mutableStateOf(false) }
-    val defaults = mapOf("Practice" to "Weekly practice", "Gig" to "[Barangay fiesta]", "News" to "[Announcement title]")
-    val isGig = kind == "Gig"
-    val isNews = kind == "News"
+/** An existing post to edit: its doc [path] ("practices/{id}", "gigs/{id}", "news/{id}") and current Firestore [fields]. */
+data class PostEdit(val path: String, val fields: Map<String, Any>) {
+    val kind: String get() = path.substringBefore('/')
+}
 
-    AppScreen("Post", "Officers only · goes to every member’s launcher", onBack) {
+private val KINDS = listOf("Practice" to "practices", "Gig" to "gigs", "News" to "news")
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun AdminScreen(repo: CorpsRepository, onBack: () -> Unit, open: (String) -> Unit, edit: PostEdit? = null) {
+    val f = edit?.fields.orEmpty()
+    fun str(vararg keys: String) = keys.firstNotNullOfOrNull { f[it] as? String }
+    var kind by remember { mutableStateOf(edit?.kind ?: "practices") }
+    var title by remember { mutableStateOf(str("title") ?: "Weekly practice") }
+    var date by remember { mutableStateOf(str("date") ?: "") }
+    var time by remember { mutableStateOf(str("time", "callTime") ?: "3:00 PM") }
+    var place by remember { mutableStateOf(str("place") ?: "") }
+    var note by remember { mutableStateOf(str("focus", "uniform", "body") ?: "") }
+    var gigKind by remember { mutableStateOf(str("kind") ?: "Fiesta") }
+    var picking by remember { mutableStateOf(false) }
+    var posted by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+    ShowErrors(repo)
+    val isGig = kind == "gigs"
+    val isNews = kind == "news"
+    val label = KINDS.first { it.second == kind }.first
+    val ready = title.isNotBlank() && (isNews || date.isNotBlank())
+    val listScreen = if (isGig) "gigs" else if (isNews) "news" else "practice"
+    val fields = { postFields(kind, title.trim(), date, time.trim(), place.trim(), note.trim(), gigKind) }
+
+    if (picking) {
+        val pickerState = rememberDatePickerState(
+            initialSelectedDateMillis = pickerMillis(runCatching { LocalDate.parse(date) }.getOrDefault(LocalDate.now())),
+        )
+        DatePickerDialog(
+            onDismissRequest = { picking = false },
+            confirmButton = {
+                TextButton({ pickerState.selectedDateMillis?.let { date = dateFromPicker(it).toString() }; picking = false }) { Text("OK") }
+            },
+            dismissButton = { TextButton({ picking = false }) { Text("Cancel") } },
+        ) { DatePicker(pickerState) }
+    }
+
+    AppScreen(if (edit != null) "Edit" else "Post", "Officers only · goes to every member’s launcher", onBack) {
         if (!posted) {
             Column(
                 Modifier.weight(1f).fillMaxWidth().imePadding().verticalScroll(rememberScrollState()).padding(start = 20.dp, end = 20.dp, top = 16.dp, bottom = 24.dp),
                 verticalArrangement = Arrangement.spacedBy(14.dp),
             ) {
-                Segmented(listOf("Practice", "Gig", "News"), kind, { kind = it; title = defaults[it] ?: "" })
+                if (edit == null) Segmented(KINDS.map { it.first }, label, { l ->
+                    kind = KINDS.first { it.first == l }.second
+                    title = if (kind == "practices") "Weekly practice" else ""
+                })
                 FormField("Title", title, { title = it }, "Title")
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Box(Modifier.weight(1f)) { FormField("Date", date, { date = it }, "Sat, Jan 9") }
-                    Box(Modifier.weight(1f)) { FormField(if (isGig) "Call time" else "Time", time, { time = it }, "3:00 PM") }
+                if (isGig) {
+                    Text("Type", color = Ink, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        listOf("Fiesta", "Parade", "Festival", "Contest", "Booking", "Other").forEach { Pill(it, it == gigKind, { gigKind = it }) }
+                    }
                 }
-                FormField("Place", place, { place = it }, "Venue or assembly point")
+                if (!isNews) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Text("Date", color = Ink, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                            val d = runCatching { LocalDate.parse(date) }.getOrNull()
+                            BigButton(d?.let(::shortDate) ?: "Pick a date", { picking = true }, Modifier.fillMaxWidth(), filled = false)
+                        }
+                        Box(Modifier.weight(1f)) { FormField(if (isGig) "Call time" else "Time", time, { time = it }, "3:00 PM") }
+                    }
+                    FormField("Place", place, { place = it }, "Venue or assembly point")
+                }
                 FormField(
                     if (isGig) "Uniform & what to bring" else if (isNews) "Message" else "Focus", note, { note = it },
                     if (isGig) "Racer uniform, white shoes, shades" else if (isNews) "Write the announcement" else "What we will work on", lines = 3,
                 )
-                Row(
-                    Modifier.fillMaxWidth().card(14.dp).clickable { push = !push }.padding(horizontal = 14.dp, vertical = 12.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Column(Modifier.weight(1f)) {
-                        Text("Send notification", color = Ink, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
-                        Text("All ${if (group == "Everyone") "members" else group.lowercase()} get a push alert", color = Muted, fontSize = 12.sp)
-                    }
-                    Switch2(push)
+                if (edit != null) {
+                    BigButton("Save changes", {
+                        scope.launch { repo.update(edit.path, fields()) }
+                        open(listScreen)
+                    }, Modifier.fillMaxWidth().padding(top = 4.dp), enabled = ready)
+                } else {
+                    BigButton("Post ${label.lowercase()}", {
+                        val extra = if (isNews) mapOf("pinned" to false) else emptyMap()
+                        scope.launch { repo.post(kind, fields() + extra) }
+                        posted = true
+                    }, Modifier.fillMaxWidth().padding(top = 4.dp), enabled = ready)
                 }
-                Text("Who should come", color = Ink, fontSize = 13.sp, fontWeight = FontWeight.Bold)
-                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    listOf("Everyone", "Bugle", "Drums", "Lyre").forEach { Pill(it, it == group, { group = it }) }
-                }
-                BigButton("Post ${kind.lowercase()}", { posted = true }, Modifier.fillMaxWidth().padding(top = 4.dp))
             }
         } else {
             Column(
@@ -111,24 +157,11 @@ fun AdminScreen(onBack: () -> Unit, open: (String) -> Unit) {
                     Icon(Icons.Filled.Check, null, tint = Color.White, modifier = Modifier.size(44.dp))
                 }
                 Text("POSTED", style = Racing, fontSize = 32.sp, color = Ink)
-                Text("“$title” is now on every member’s home screen${if (push) " and a notification was sent" else ""}.", color = Muted, fontSize = 15.sp, lineHeight = 22.sp)
-                Row(
-                    Modifier.fillMaxWidth().card().padding(14.dp),
-                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
-                ) {
-                    Box(Modifier.size(40.dp).clip(RoundedCornerShape(12.dp)).background(Ink), contentAlignment = Alignment.Center) {
-                        Text("DNB", style = Racing, fontSize = 13.sp, color = Color.White)
-                    }
-                    Column {
-                        Text("Notification preview", color = Muted, fontSize = 12.sp)
-                        Text("New ${kind.lowercase()}: $title", color = Ink, fontSize = 14.sp, fontWeight = FontWeight.Bold)
-                        Text("Tap to RSVP", color = Muted, fontSize = 13.sp)
-                    }
-                }
+                Text("“$title” is now on every member’s home screen.", color = Muted, fontSize = 15.sp, lineHeight = 22.sp)
                 Spacer(Modifier.weight(1f))
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     BigButton("Post another", { posted = false }, Modifier.weight(1f), filled = false)
-                    BigButton("See it", { open(if (isGig) "gigs" else if (isNews) "news" else "practice") }, Modifier.weight(1f))
+                    BigButton("See it", { open(listScreen) }, Modifier.weight(1f))
                 }
             }
         }

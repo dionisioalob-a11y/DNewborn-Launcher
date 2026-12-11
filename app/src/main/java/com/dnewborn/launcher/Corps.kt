@@ -1,7 +1,12 @@
 package com.dnewborn.launcher
 
 import com.google.firebase.Timestamp
+import java.time.Instant
 import java.time.LocalDate
+import java.time.ZoneOffset
+import java.time.format.DateTimeFormatter
+import java.time.temporal.ChronoUnit
+import java.util.Locale
 
 private fun Map<String, Any?>.str(k: String) = this[k] as? String ?: ""
 
@@ -111,3 +116,35 @@ fun rosterOf(users: List<UserDoc>, section: String, query: String): List<UserDoc
     return users.filter { it.status == "approved" && (section == "All" || it.section == section) && it.name.lowercase().contains(q) }
         .sortedBy { it.name.lowercase() }
 }
+
+/** All practices on or after [today], soonest first. */
+fun upcomingPractices(list: List<PracticeDoc>, today: LocalDate): List<PracticeDoc> =
+    list.filter { it.date >= today }.sortedBy { it.date }
+
+/** How many said Going for [itemPath] ("practices/{id}" or "gigs/{id}"). */
+fun goingCount(rsvps: Map<String, Map<String, Boolean>>, itemPath: String): Int =
+    rsvps[itemPath].orEmpty().count { it.value }
+
+/** "Sat, Jan 9". */
+fun shortDate(d: LocalDate): String = d.format(DateTimeFormatter.ofPattern("EEE, MMM d", Locale.ENGLISH))
+
+fun countdown(today: LocalDate, date: LocalDate): String = when (val n = ChronoUnit.DAYS.between(today, date)) {
+    0L -> "Today"
+    1L -> "Tomorrow"
+    else -> "In $n days"
+}
+
+// Material3 DatePicker works in UTC-midnight millis, whatever the phone's time zone.
+fun pickerMillis(d: LocalDate): Long = d.atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli()
+fun dateFromPicker(millis: Long): LocalDate = Instant.ofEpochMilli(millis).atZone(ZoneOffset.UTC).toLocalDate()
+
+/** Firestore fields of a post of [kind] ("practices", "gigs", "news"); [time] and [note] map to each kind's own field. */
+fun postFields(kind: String, title: String, date: String, time: String, place: String, note: String, gigKind: String): Map<String, Any> =
+    when (kind) {
+        "practices" -> mapOf("title" to title, "date" to date, "time" to time, "place" to place, "focus" to note)
+        "gigs" -> mapOf("kind" to gigKind, "title" to title, "date" to date, "place" to place, "callTime" to time, "uniform" to note)
+        else -> mapOf("title" to title, "body" to note)
+    }
+
+fun PracticeDoc.fields() = postFields("practices", title, date.toString(), time, place, focus, "")
+fun GigDoc.fields() = postFields("gigs", title, date.toString(), callTime, place, uniform, kind)
