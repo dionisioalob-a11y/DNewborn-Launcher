@@ -25,7 +25,9 @@ service cloud.firestore {
         && request.resource.data.officer == false
         && (!('role' in request.resource.data) || request.resource.data.role == "Member");
       allow update: if (isOwn(uid) && changedOnly(['name', 'section', 'phone', 'uniformSize']))
-        || (isOfficer() && request.resource.data.status in ["pending", "approved", "removed"]);
+        || (isOfficer() && changedOnly(['status', 'officer', 'role'])
+            && request.resource.data.status in ["pending", "approved", "removed"]
+            && request.resource.data.officer is bool);
       // No delete: removal is status "removed".
     }
 

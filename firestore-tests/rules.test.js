@@ -227,6 +227,19 @@ describe("officer", () => {
   it("o cannot set an invalid user status", async () => {
     await assertFails(updateDoc(doc(as("o"), "users/p"), { status: "banned" }));
   });
+  it("o cannot change another user's phone/email", async () => {
+    await assertFails(updateDoc(doc(as("o"), "users/m"), { phone: "999" }));
+    await assertFails(updateDoc(doc(as("o"), "users/m"), { email: "evil@x.com" }));
+  });
+  it("o cannot add an unknown key to a user", async () => {
+    await assertFails(updateDoc(doc(as("o"), "users/m"), { junk: "x".repeat(1000) }));
+  });
+  it("o cannot set officer to a non-bool", async () => {
+    await assertFails(updateDoc(doc(as("o"), "users/m"), { officer: "yes" }));
+  });
+  it("o can edit own profile fields", async () => {
+    await assertSucceeds(updateDoc(doc(as("o"), "users/o"), { name: "O2", section: "Tenor", phone: "1", uniformSize: "L" }));
+  });
   it("o cannot delete users", async () => {
     await assertFails(deleteDoc(doc(as("o"), "users/m")));
   });
