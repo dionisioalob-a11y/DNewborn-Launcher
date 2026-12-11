@@ -7,8 +7,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.Color
 
 /*
- * Sample data for the first version. Replace with Firebase (Firestore) later:
- * collections practices, gigs, members, rsvps, news, bookings.
+ * Fixed data that stays on the phone: sections, music list and color presets, plus the
+ * saved launcher settings. Corps data (members, practices, gigs, RSVPs, news, bookings)
+ * comes from Firestore through CorpsRepository.
  * Text in [brackets] is a placeholder for your real details.
  */
 
