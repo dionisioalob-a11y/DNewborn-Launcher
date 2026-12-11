@@ -175,10 +175,16 @@ fun OnboardingScreen(state: LauncherState, repo: CorpsRepository, startStep: Int
     val scope = rememberCoroutineScope()
     val last = 3
     val signedIn = repo.uid != null
+    var signInError by remember { mutableStateOf<String?>(null) }
     val signIn: (suspend () -> Result<Unit>) -> Unit = { attempt ->
         if (!busy) scope.launch {
             busy = true
-            if (attempt().isFailure) Toast.makeText(context, "Couldn’t sign in. Try again.", Toast.LENGTH_SHORT).show()
+            signInError = null
+            attempt().exceptionOrNull()?.let { e ->
+                Toast.makeText(context, "Couldn’t sign in. Try again.", Toast.LENGTH_SHORT).show()
+                // Shown on screen so a failed sign-in can be diagnosed without a USB log.
+                signInError = "${e.javaClass.simpleName}: ${e.message}"
+            }
             busy = false
         }
     }
@@ -229,6 +235,7 @@ fun OnboardingScreen(state: LauncherState, repo: CorpsRepository, startStep: Int
                             } else {
                                 OutlineButton("Sign in with Google") { signIn { signInWithGoogle(context as Activity) } }
                             }
+                            signInError?.let { Text("Error: $it", color = Light, fontSize = 13.sp, lineHeight = 18.sp) }
                         }
                     }
                     2 -> {
