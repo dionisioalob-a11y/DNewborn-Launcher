@@ -46,7 +46,6 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
@@ -266,14 +265,19 @@ fun OnboardingScreen(state: LauncherState, repo: CorpsRepository, startStep: Int
                         contentAlignment = Alignment.Center,
                     ) { Text("Back", color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold) }
                 }
-                val canGo = step != 1 || signedIn
+                // Signed out may continue: the home screen must never wait on sign-in (offline, no Google account).
                 Box(
-                    Modifier.weight(1f).height(56.dp).alpha(if (canGo) 1f else 0.4f).clip(RoundedCornerShape(16.dp)).background(Color.White)
-                        .clickable(enabled = canGo) { if (step == 2) saveSection(); if (step < last) step++ else onDone() },
+                    Modifier.weight(1f).height(56.dp).clip(RoundedCornerShape(16.dp)).background(Color.White)
+                        .clickable { if (step == 2) saveSection(); if (step < last) step++ else onDone() },
                     contentAlignment = Alignment.Center,
                 ) {
                     Text(
-                        when (step) { 0 -> "GET STARTED"; last -> "GO TO HOME SCREEN"; else -> "NEXT" },
+                        when {
+                            step == 0 -> "GET STARTED"
+                            step == last -> "GO TO HOME SCREEN"
+                            step == 1 && !signedIn -> "SKIP FOR NOW"
+                            else -> "NEXT"
+                        },
                         style = Racing, fontSize = 22.sp, color = Ink,
                     )
                 }

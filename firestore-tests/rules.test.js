@@ -7,7 +7,7 @@ const {
 } = require("@firebase/rules-unit-testing");
 const {
   doc, getDoc, setDoc, updateDoc, deleteDoc, addDoc,
-  collection, collectionGroup, query, where, getDocs,
+  collection, collectionGroup, query, where, getDocs, writeBatch,
 } = require("firebase/firestore");
 
 let env;
@@ -45,7 +45,8 @@ beforeEach(async () => {
   });
 });
 
-const as = (uid) => env.authenticatedContext(uid).firestore();
+// Token email is uid@x.com, matching user() and newUser() for that uid.
+const as = (uid) => env.authenticatedContext(uid, { email: `${uid}@x.com` }).firestore();
 const anon = () => env.unauthenticatedContext().firestore();
 const newUser = (extra) => ({ name: "s", email: "s@x.com", section: "", role: "Member", officer: false, status: "pending", phone: "", since: "", uniformSize: "", createdAt: 1, ...extra });
 const rsvp = (name) => ({ going: true, name, updatedAt: 2 });
@@ -55,6 +56,11 @@ const corpsPaths = ["practices/pr1", "gigs/g1", "news/n1", "bookings/bm", "booki
 describe("users: self sign-up", () => {
   it("stranger can create own doc as pending, non-officer", async () => {
     await assertSucceeds(setDoc(doc(as("s"), "users/s"), newUser()));
+  });
+  it("stranger can create own doc only with the token's email", async () => {
+    await assertFails(setDoc(doc(as("s"), "users/s"), newUser({ email: "boss@x.com" })));
+    await assertFails(setDoc(doc(env.authenticatedContext("s").firestore(), "users/s"), newUser()));
+    await assertSucceeds(setDoc(doc(as("s"), "users/s"), newUser({ email: "s@x.com" })));
   });
   it("stranger can create own doc with role absent", async () => {
     const { role, ...noRole } = newUser();
@@ -184,6 +190,22 @@ describe("rsvps", () => {
   it("p cannot set own rsvp", async () => {
     await assertFails(setDoc(doc(as("p"), "practices/pr1/rsvps/p"), rsvp("p")));
   });
+  it("m cannot delete rsvps", async () => {
+    await assertFails(deleteDoc(doc(as("m"), "practices/pr1/rsvps/o")));
+    await assertFails(deleteDoc(doc(as("m"), "gigs/g1/rsvps/m")));
+  });
+  it("o can delete others' rsvps", async () => {
+    await assertSucceeds(deleteDoc(doc(as("o"), "gigs/g1/rsvps/m")));
+  });
+  for (const item of ["practices/pr1", "gigs/g1"]) {
+    it(`o can delete ${item} with its rsvps in one batch`, async () => {
+      const db = as("o");
+      const b = writeBatch(db);
+      (await getDocs(collection(db, `${item}/rsvps`))).forEach((d) => b.delete(d.ref));
+      b.delete(doc(db, item));
+      await assertSucceeds(b.commit());
+    });
+  }
 });
 
 describe("bookings", () => {
@@ -236,6 +258,23 @@ describe("officer", () => {
   });
   it("o cannot set officer to a non-bool", async () => {
     await assertFails(updateDoc(doc(as("o"), "users/m"), { officer: "yes" }));
+  });
+  it("o can remove or reject with officer cleared (status, officer, role)", async () => {
+    const removal = { status: "removed", officer: false, role: "Member" };
+    await assertSucceeds(updateDoc(doc(as("o"), "users/p"), removal));
+    await assertSucceeds(updateDoc(doc(as("o"), "users/m"), removal));
+  });
+  it("o cannot demote, remove or re-role self", async () => {
+    await assertFails(updateDoc(doc(as("o"), "users/o"), { officer: false }));
+    await assertFails(updateDoc(doc(as("o"), "users/o"), { status: "removed" }));
+    await assertFails(updateDoc(doc(as("o"), "users/o"), { role: "Member" }));
+    await assertFails(updateDoc(doc(as("o"), "users/o"), { status: "removed", officer: false, role: "Member" }));
+  });
+  it("o can demote and remove another officer", async () => {
+    await env.withSecurityRulesDisabled((ctx) => setDoc(doc(ctx.firestore(), "users/o2"), user("o2", { officer: true, role: "Captain" })));
+    await assertSucceeds(updateDoc(doc(as("o"), "users/o2"), { officer: false, role: "Member" }));
+    await env.withSecurityRulesDisabled((ctx) => updateDoc(doc(ctx.firestore(), "users/o2"), { officer: true }));
+    await assertSucceeds(updateDoc(doc(as("o"), "users/o2"), { status: "removed", officer: false, role: "Member" }));
   });
   it("o can edit own profile fields", async () => {
     await assertSucceeds(updateDoc(doc(as("o"), "users/o"), { name: "O2", section: "Tenor", phone: "1", uniformSize: "L" }));

@@ -23,9 +23,12 @@ service cloud.firestore {
              'status', 'phone', 'since', 'uniformSize', 'createdAt'])
         && request.resource.data.status == "pending"
         && request.resource.data.officer == false
-        && (!('role' in request.resource.data) || request.resource.data.role == "Member");
+        && (!('role' in request.resource.data) || request.resource.data.role == "Member")
+        // Officers approve by the email on this doc, so it must be the signed-in account's.
+        && request.resource.data.email == request.auth.token.email;
+      // Officers can't change their own status, officer flag or role (no self-removal or self-demotion).
       allow update: if (isOwn(uid) && changedOnly(['name', 'section', 'phone', 'uniformSize']))
-        || (isOfficer() && changedOnly(['status', 'officer', 'role'])
+        || (isOfficer() && uid != request.auth.uid && changedOnly(['status', 'officer', 'role'])
             && request.resource.data.status in ["pending", "approved", "removed"]
             && request.resource.data.officer is bool);
       // No delete: removal is status "removed".
@@ -38,6 +41,8 @@ service cloud.firestore {
         allow create, update: if isApproved() && isOwn(uid)
           && request.resource.data.keys().hasOnly(['going', 'name', 'updatedAt'])
           && request.resource.data.going is bool;
+        // Officers delete rsvps together with their practice.
+        allow delete: if isOfficer();
       }
     }
 
@@ -48,6 +53,8 @@ service cloud.firestore {
         allow create, update: if isApproved() && isOwn(uid)
           && request.resource.data.keys().hasOnly(['going', 'name', 'updatedAt'])
           && request.resource.data.going is bool;
+        // Officers delete rsvps together with their gig.
+        allow delete: if isOfficer();
       }
     }
 

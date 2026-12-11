@@ -135,6 +135,8 @@ class CorpsRepository(context: Context) {
         try {
             val usersQ: Query = d.collection("users").let { if (officer) it else it.whereEqualTo("status", "approved") }
             val bookingsQ: Query = d.collection("bookings").let { if (officer) it else it.whereEqualTo("createdBy", u) }
+            // shortcut: listeners are unbounded because Calendar (past months), Gigs "Past" (with going counts), News, the bell,
+            // the roster and officer bookings all show full history; add date bounds or paging if Spark reads near 50k/day.
             corpsRegs = listOf(
                 listen(usersQ) { s -> users = s.documents.mapNotNull { UserDoc.from(it.id, it.data ?: emptyMap()) } },
                 listen(d.collection("practices")) { s -> practices = s.documents.mapNotNull { PracticeDoc.from(it.id, it.data ?: emptyMap()) } },
@@ -143,7 +145,7 @@ class CorpsRepository(context: Context) {
                 listen(bookingsQ) { s -> bookings = s.documents.map { BookingDoc.from(it.id, it.data ?: emptyMap()) } },
                 listen(d.collectionGroup("rsvps")) { s ->
                     rsvps = s.documents
-                        .mapNotNull { doc -> doc.reference.parent.parent?.path?.let { Triple(it, doc.id, doc.getBoolean("going") ?: false) } }
+                        .mapNotNull { doc -> doc.reference.parent.parent?.path?.let { Triple(it, doc.id, doc.get("going") as? Boolean ?: false) } }
                         .groupBy({ it.first }, { it.second to it.third })
                         .mapValues { it.value.toMap() }
                 },
@@ -197,6 +199,11 @@ class CorpsRepository(context: Context) {
         d.document("users/$uid").update("status", status).await()
     }
 
+    /** Remove or reject; also drops officer powers so approving again later restores a plain member. */
+    suspend fun removeMember(uid: String) = write { d, _ ->
+        d.document("users/$uid").update(mapOf("status" to "removed", "officer" to false, "role" to "Member")).await()
+    }
+
     suspend fun setOfficer(uid: String, officer: Boolean, role: String) = write { d, _ ->
         d.document("users/$uid").update(mapOf("officer" to officer, "role" to role)).await()
     }
@@ -212,8 +219,15 @@ class CorpsRepository(context: Context) {
         d.document(path).update(fields).await()
     }
 
+    /** Deletes an item and its rsvps together, so the rsvps listener never keeps reading orphans. */
     suspend fun delete(path: String) = write { d, _ ->
-        d.document(path).delete().await()
+        val ref = d.document(path)
+        val rsvps = ref.collection("rsvps").get().await()
+        // shortcut: one batch holds 500 writes (499 rsvps), far above a corps roster; chunk it if the roster ever nears that.
+        val batch = d.batch()
+        rsvps.documents.forEach { batch.delete(it.reference) }
+        batch.delete(ref)
+        batch.commit().await()
     }
 
     /** [itemPath] is "practices/{id}" or "gigs/{id}". */

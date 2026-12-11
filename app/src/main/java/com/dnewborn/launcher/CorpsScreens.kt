@@ -119,7 +119,7 @@ fun MembersScreen(repo: CorpsRepository, onBack: () -> Unit) {
                         BigButton("Call", { contactMember(context, m.name, m.phone, text = false) }, Modifier.weight(1f))
                         BigButton("Message", { contactMember(context, m.name, m.phone, text = true) }, Modifier.weight(1f), filled = false)
                     }
-                    // Rules forbid officers changing their own status or officer flag, so no buttons on their own card.
+                    // Rules forbid officers changing their own status, officer flag or role, so no buttons on their own card.
                     if (officer && m.uid != repo.uid) {
                         var role by remember(m.uid, m.officer) { mutableStateOf(if (m.officer) "Member" else "Section leader") }
                         FormField(if (m.officer) "Role after removing officer" else "Officer role", role, { role = it }, "e.g. Section leader")
@@ -161,7 +161,7 @@ fun MembersScreen(repo: CorpsRepository, onBack: () -> Unit) {
                 title = { Text("Remove ${m.name}?") },
                 text = { Text("They lose access to the corps screens. An officer can approve them again later.") },
                 confirmButton = {
-                    TextButton({ repo.launch { setStatus(m.uid, "removed") }; confirmRemove = null; selectedUid = null }) { Text("Remove") }
+                    TextButton({ repo.launch { removeMember(m.uid) }; confirmRemove = null; selectedUid = null }) { Text("Remove") }
                 },
                 dismissButton = { TextButton({ confirmRemove = null }) { Text("Cancel") } },
             )
@@ -191,7 +191,7 @@ fun MembersScreen(repo: CorpsRepository, onBack: () -> Unit) {
             if (pending.isNotEmpty()) {
                 item { SectionLabel("Waiting for approval (${pending.size})") }
                 items(pending, key = { "p" + it.uid }) { u ->
-                    ApprovalCard(u, { repo.launch { setStatus(u.uid, "approved") } }) { repo.launch { setStatus(u.uid, "removed") } }
+                    ApprovalCard(u, { repo.launch { setStatus(u.uid, "approved") } }) { repo.launch { removeMember(u.uid) } }
                 }
             }
             if (removed.isNotEmpty()) {
