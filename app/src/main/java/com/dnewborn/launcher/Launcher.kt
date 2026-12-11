@@ -175,6 +175,7 @@ fun HomeScreen(
     var panelSince by remember { mutableLongStateOf(0L) }
 
     Box(Modifier.fillMaxSize().background(t.primary)) {
+        Wallpaper(state.wallpaper, t, Modifier.fillMaxSize())
         // Wallpaper: checkered side panel like the racer uniform
         Row(Modifier.align(Alignment.CenterEnd).fillMaxHeight().width(24.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
             Box(Modifier.width(3.dp).fillMaxHeight().background(t.accent))
@@ -564,6 +565,10 @@ fun SettingsSheet(
                 }
             }
 
+            Text("Wallpaper", color = t.text, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                WALLPAPERS.forEach { w -> ThemedOption(w, state.wallpaper == w, t, Modifier.weight(1f)) { state.setWallpaper(w) } }
+            }
             Text("Icon shape", color = t.text, fontSize = 13.sp, fontWeight = FontWeight.Bold)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 listOf("Circle", "Squircle", "Square").forEach { s -> ThemedOption(s, state.shape == s, t, Modifier.weight(1f)) { state.setShape(s) } }

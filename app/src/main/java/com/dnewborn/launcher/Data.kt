@@ -63,6 +63,9 @@ class LauncherState(context: Context) {
     @JvmName("saveCols") fun setCols(v: Int) { cols = v; prefs.edit().putInt("cols", v).apply() }
     @JvmName("saveDark") fun setDark(v: Boolean) { dark = v; prefs.edit().putBoolean("dark", v).apply() }
     @JvmName("saveSection") fun setSection(v: String) { section = v; prefs.edit().putString("section", v).apply() }
+    var wallpaper by mutableStateOf(prefs.getString("wallpaper", "Plain")?.takeIf { it in WALLPAPERS } ?: "Plain")
+        private set
+    @JvmName("saveWallpaper") fun setWallpaper(v: String) { wallpaper = v; prefs.edit().putString("wallpaper", v).apply() }
 
     /** When the bell panel was last opened; items created after it count as new. */
     var lastSeenMillis by mutableStateOf(prefs.getLong("lastSeen", 0L))
