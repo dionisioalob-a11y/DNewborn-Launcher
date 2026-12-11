@@ -32,16 +32,29 @@ import kotlinx.coroutines.withContext
 data class InstalledApp(val label: String, val packageName: String, val icon: ImageBitmap)
 
 class MainActivity : ComponentActivity() {
+    private lateinit var repo: CorpsRepository
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         val state = LauncherState(applicationContext)
-        setContent { LauncherApp(state) }
+        repo = CorpsRepository(applicationContext)
+        setContent { LauncherApp(state, repo) }
+    }
+
+    override fun onStart() {
+        super.onStart()
+        repo.start()
+    }
+
+    override fun onStop() {
+        repo.stop()
+        super.onStop()
     }
 }
 
 @Composable
-fun LauncherApp(state: LauncherState) {
+fun LauncherApp(state: LauncherState, repo: CorpsRepository) {
     var screen by rememberSaveable { mutableStateOf("home") }
     var apps by remember { mutableStateOf<List<InstalledApp>>(emptyList()) }
     val context = androidx.compose.ui.platform.LocalContext.current
