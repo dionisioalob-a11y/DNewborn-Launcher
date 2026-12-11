@@ -86,15 +86,15 @@ fun MusicScreen(state: LauncherState, onBack: () -> Unit) {
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
-                        Text(SONGS[p].title, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+                        Text(SONGS[p].title, color = OnInk, fontWeight = FontWeight.Bold, fontSize = 15.sp)
                         Text("$part part · practice track", color = Light, fontSize = 12.sp)
                     }
-                    Box(Modifier.size(44.dp).clip(CircleShape).background(Color.White).clickable { playing = null }, contentAlignment = Alignment.Center) {
+                    Box(Modifier.size(44.dp).clip(CircleShape).background(OnInk).clickable { playing = null }, contentAlignment = Alignment.Center) {
                         Icon(Icons.Filled.Pause, "Pause", tint = Ink)
                     }
                 }
-                Box(Modifier.fillMaxWidth().height(4.dp).clip(RoundedCornerShape(2.dp)).background(Color(0xFF3A3A3A))) {
-                    Box(Modifier.fillMaxWidth(0.38f).height(4.dp).background(Color.White))
+                Box(Modifier.fillMaxWidth().height(4.dp).clip(RoundedCornerShape(2.dp)).background(OnInk.copy(alpha = 0.25f))) {
+                    Box(Modifier.fillMaxWidth(0.38f).height(4.dp).background(OnInk))
                 }
             }
         }
@@ -113,9 +113,9 @@ fun MusicScreen(state: LauncherState, onBack: () -> Unit) {
                     verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
                     Box(
-                        Modifier.size(44.dp).clip(CircleShape).background(if (on) Ink else Color.White).border(1.dp, Ink, CircleShape),
+                        Modifier.size(44.dp).clip(CircleShape).background(if (on) Ink else Card).border(1.dp, Ink, CircleShape),
                         contentAlignment = Alignment.Center,
-                    ) { Icon(if (on) Icons.Filled.Pause else Icons.Filled.PlayArrow, null, tint = if (on) Color.White else Ink) }
+                    ) { Icon(if (on) Icons.Filled.Pause else Icons.Filled.PlayArrow, null, tint = if (on) OnInk else Ink) }
                     Column(Modifier.weight(1f)) {
                         Text(s.title, color = Ink, fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
                         Text("${s.kind} · ${s.bpm} BPM", color = Muted, fontSize = 13.sp)
@@ -166,12 +166,13 @@ fun DrillScreen(onBack: () -> Unit) {
             BoxWithConstraints(Modifier.fillMaxWidth().weight(1f).card()) {
                 val w = maxWidth
                 val h = maxHeight
+                val grid = Line
                 Canvas(Modifier.fillMaxSize()) {
                     val stepX = size.width / 10f
                     val stepY = size.height / 10f
                     for (k in 1..9) {
-                        drawLine(Color(0xFFEEEDE9), Offset(k * stepX, 0f), Offset(k * stepX, size.height), 2f)
-                        drawLine(Color(0xFFEEEDE9), Offset(0f, k * stepY), Offset(size.width, k * stepY), 2f)
+                        drawLine(grid, Offset(k * stepX, 0f), Offset(k * stepX, size.height), 2f)
+                        drawLine(grid, Offset(0f, k * stepY), Offset(size.width, k * stepY), 2f)
                     }
                 }
                 Text("FRONT · AUDIENCE", color = Muted, fontSize = 11.sp, fontWeight = FontWeight.Bold, modifier = Modifier.align(Alignment.TopCenter).padding(top = 8.dp))
@@ -183,14 +184,14 @@ fun DrillScreen(onBack: () -> Unit) {
                     val y by animateDpAsState(h * p.second - d / 2, tween(500), label = "y$i")
                     Box(
                         Modifier.offset(x, y).size(d).clip(CircleShape)
-                            .background(if (me) YouOrange else if (i < 10) Ink else Color.White)
+                            .background(if (me) YouOrange else if (i < 10) Ink else Card)
                             .border(2.dp, Ink, CircleShape),
                         contentAlignment = Alignment.Center,
-                    ) { if (me) Text("YOU", color = Ink, fontSize = 9.sp, fontWeight = FontWeight.Black) }
+                    ) { if (me) Text("YOU", color = LTheme.on(YouOrange), fontSize = 9.sp, fontWeight = FontWeight.Black) }
                 }
             }
             Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                Legend(Ink, false, "Drums"); Legend(Color.White, true, "Bugle & lyre"); Legend(YouOrange, true, "You")
+                Legend(Ink, false, "Drums"); Legend(Card, true, "Bugle & lyre"); Legend(YouOrange, true, "You")
             }
             Text("Your move: ${s.tip}", color = Ink, fontSize = 14.sp, lineHeight = 20.sp, modifier = Modifier.fillMaxWidth().card(14.dp).padding(horizontal = 14.dp, vertical = 12.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -219,13 +220,14 @@ fun CheckInScreen(onBack: () -> Unit) {
         Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
             Column(Modifier.fillMaxWidth().card(22.dp).padding(20.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(14.dp)) {
                 if (!done) {
+                    val qr = Ink
                     Canvas(Modifier.size(210.dp)) {
                         val n = 9
                         val c = size.width / n
                         for (r in 0 until n) for (col in 0 until n) {
                             val finder = (r < 3 && col < 3) || (r < 3 && col > 5) || (r > 5 && col < 3)
                             val on = if (finder) !((r == 1 || r == 7) && (col == 1 || col == 7)) else (r * 7 + col * 3 + r * col) % 5 < 2
-                            if (on) drawRect(Ink, Offset(col * c + 1.5f, r * c + 1.5f), Size(c - 3f, c - 3f))
+                            if (on) drawRect(qr, Offset(col * c + 1.5f, r * c + 1.5f), Size(c - 3f, c - 3f))
                         }
                     }
                     Text("Your check-in code", color = Ink, fontWeight = FontWeight.Bold, fontSize = 17.sp)
@@ -233,7 +235,7 @@ fun CheckInScreen(onBack: () -> Unit) {
                     BigButton("Simulate officer scan", { done = true }, Modifier.width(240.dp))
                 } else {
                     Box(Modifier.padding(top = 24.dp).size(96.dp).clip(CircleShape).background(Ink), contentAlignment = Alignment.Center) {
-                        Icon(Icons.Filled.Check, null, tint = Color.White, modifier = Modifier.size(44.dp))
+                        Icon(Icons.Filled.Check, null, tint = OnInk, modifier = Modifier.size(44.dp))
                     }
                     Text("YOU’RE CHECKED IN", style = Racing, fontSize = 30.sp, color = Ink)
                     Text("Weekly practice · on time. Streak extended to $streak practices.", color = Muted, fontSize = 14.sp)
@@ -276,28 +278,28 @@ fun MetronomeScreen(onBack: () -> Unit) {
 
     Column(Modifier.fillMaxSize().background(Ink).statusBarsPadding().navigationBarsPadding()) {
         Column(Modifier.padding(start = 20.dp, end = 20.dp, top = 4.dp, bottom = 18.dp)) {
-            Text("‹ Home", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.heightIn(min = 44.dp).clickable(onClick = onBack).padding(vertical = 12.dp))
-            Text("METRONOME", style = Racing, fontSize = 36.sp, color = Color.White)
+            Text("‹ Home", color = OnInk, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.heightIn(min = 44.dp).clickable(onClick = onBack).padding(vertical = 12.dp))
+            Text("METRONOME", style = Racing, fontSize = 36.sp, color = OnInk)
         }
-        Box(Modifier.fillMaxWidth().height(10.dp).checker(Ink, Color.White, 10.dp))
+        Box(Modifier.fillMaxWidth().height(10.dp).checker(Ink, OnInk, 10.dp))
         Column(Modifier.weight(1f).fillMaxWidth().padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(28.dp)) {
             Spacer(Modifier.height(8.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
                 repeat(sig) { i ->
                     val hit = running && i == beat
-                    Box(Modifier.size(if (i == 0) 30.dp else 22.dp).clip(CircleShape).background(if (hit) Color.White else Color.Transparent).border(2.dp, Color.White, CircleShape))
+                    Box(Modifier.size(if (i == 0) 30.dp else 22.dp).clip(CircleShape).background(if (hit) OnInk else Color.Transparent).border(2.dp, OnInk, CircleShape))
                 }
             }
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                Text("$bpm", style = Racing, fontSize = 110.sp, color = Color.White, lineHeight = 110.sp)
+                Text("$bpm", style = Racing, fontSize = 110.sp, color = OnInk, lineHeight = 110.sp)
                 Text("BPM · ${feel.uppercase()}", color = Light, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 2.sp)
             }
             Row(horizontalArrangement = Arrangement.spacedBy(18.dp)) {
                 listOf(-5, -1, 1, 5).forEach { d ->
                     Box(
-                        Modifier.size(56.dp).clip(CircleShape).border(2.dp, Color.White, CircleShape).clickable { bpm = (bpm + d).coerceIn(40, 220) },
+                        Modifier.size(56.dp).clip(CircleShape).border(2.dp, OnInk, CircleShape).clickable { bpm = (bpm + d).coerceIn(40, 220) },
                         contentAlignment = Alignment.Center,
-                    ) { Text(if (d > 0) "+$d" else "−${-d}", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 16.sp) }
+                    ) { Text(if (d > 0) "+$d" else "−${-d}", color = OnInk, fontWeight = FontWeight.Bold, fontSize = 16.sp) }
                 }
             }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -305,7 +307,7 @@ fun MetronomeScreen(onBack: () -> Unit) {
             }
             Spacer(Modifier.weight(1f))
             Box(
-                Modifier.fillMaxWidth().height(60.dp).clip(RoundedCornerShape(18.dp)).background(Color.White).clickable { running = !running },
+                Modifier.fillMaxWidth().height(60.dp).clip(RoundedCornerShape(18.dp)).background(OnInk).clickable { running = !running },
                 contentAlignment = Alignment.Center,
             ) { Text(if (running) "STOP" else "START", style = Racing, fontSize = 26.sp, color = Ink) }
         }
@@ -338,7 +340,7 @@ fun NewsScreen(repo: CorpsRepository, onBack: () -> Unit, onEdit: (PostEdit) -> 
                         if (p.pinned) Tag("PINNED")
                     }
                     Text(p.title, color = Ink, fontWeight = FontWeight.Bold, fontSize = 16.sp)
-                    Text(p.body, color = Color(0xFF33363B), fontSize = 14.sp, lineHeight = 21.sp)
+                    Text(p.body, color = LocalLTheme.current.text, fontSize = 14.sp, lineHeight = 21.sp)
                     if (officer) EditDeleteRow(p.title, { onEdit(PostEdit(path, mapOf("title" to p.title, "body" to p.body))) }) { repo.launch { delete(path) } }
                 }
             }
@@ -388,9 +390,9 @@ fun TripsScreen(onBack: () -> Unit) {
                         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
                         Box(
-                            Modifier.size(24.dp).clip(RoundedCornerShape(7.dp)).background(if (on) Ink else Color.White).border(2.dp, Ink, RoundedCornerShape(7.dp)),
+                            Modifier.size(24.dp).clip(RoundedCornerShape(7.dp)).background(if (on) Ink else Card).border(2.dp, Ink, RoundedCornerShape(7.dp)),
                             contentAlignment = Alignment.Center,
-                        ) { if (on) Icon(Icons.Filled.Check, null, tint = Color.White, modifier = Modifier.size(16.dp)) }
+                        ) { if (on) Icon(Icons.Filled.Check, null, tint = OnInk, modifier = Modifier.size(16.dp)) }
                         Text(label, color = if (on) Muted else Ink, fontSize = 15.sp, textDecoration = if (on) TextDecoration.LineThrough else null)
                     }
                 }
@@ -443,11 +445,11 @@ fun CalendarScreen(repo: CorpsRepository, onBack: () -> Unit, open: (String) -> 
                                         Modifier.fillMaxSize().clip(RoundedCornerShape(12.dp)).background(if (on) Ink else Color.Transparent).clickable { sel = d },
                                         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
                                     ) {
-                                        Text("${d.dayOfMonth}", color = if (on) Color.White else Ink, fontSize = 14.sp, fontWeight = if (d == today || on) FontWeight.Black else FontWeight.Medium)
+                                        Text("${d.dayOfMonth}", color = if (on) OnInk else Ink, fontSize = 14.sp, fontWeight = if (d == today || on) FontWeight.Black else FontWeight.Medium)
                                         Row(Modifier.height(8.dp), horizontalArrangement = Arrangement.spacedBy(3.dp), verticalAlignment = Alignment.CenterVertically) {
                                             val day = entries[d].orEmpty()
-                                            if (day.any { it.screen == "practice" }) Box(Modifier.size(6.dp).clip(CircleShape).background(if (on) Color.White else Ink))
-                                            if (day.any { it.screen == "gigs" }) Box(Modifier.size(6.dp).background(if (on) Color.White else Ink))
+                                            if (day.any { it.screen == "practice" }) Box(Modifier.size(6.dp).clip(CircleShape).background(if (on) OnInk else Ink))
+                                            if (day.any { it.screen == "gigs" }) Box(Modifier.size(6.dp).background(if (on) OnInk else Ink))
                                         }
                                     }
                                 }
@@ -483,7 +485,7 @@ fun CalendarScreen(repo: CorpsRepository, onBack: () -> Unit, open: (String) -> 
 
 @Composable
 private fun NavCircle(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, onClick: () -> Unit) {
-    Box(Modifier.size(44.dp).clip(CircleShape).background(Color.White).border(1.dp, Line, CircleShape).clickable(onClick = onClick), contentAlignment = Alignment.Center) {
+    Box(Modifier.size(44.dp).clip(CircleShape).background(Card).border(1.dp, Line, CircleShape).clickable(onClick = onClick), contentAlignment = Alignment.Center) {
         Icon(icon, label, tint = Ink)
     }
 }

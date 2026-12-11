@@ -12,7 +12,9 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -55,8 +57,15 @@ class MainActivity : ComponentActivity() {
     }
 }
 
+/** Every screen reads the user's corps colors and dark mode from LocalLTheme. */
 @Composable
 fun LauncherApp(state: LauncherState, repo: CorpsRepository) {
+    val t = LTheme(PRESETS[state.preset], state.dark)
+    CompositionLocalProvider(LocalLTheme provides t, LocalContentColor provides t.text) { LauncherRoutes(state, repo) }
+}
+
+@Composable
+private fun LauncherRoutes(state: LauncherState, repo: CorpsRepository) {
     var screen by rememberSaveable { mutableStateOf("home") }
     var apps by remember { mutableStateOf<List<InstalledApp>>(emptyList()) }
     val context = androidx.compose.ui.platform.LocalContext.current

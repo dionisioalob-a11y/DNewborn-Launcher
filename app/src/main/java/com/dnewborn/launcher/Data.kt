@@ -37,6 +37,8 @@ val PRESETS = listOf(
     Preset("Black & Orange", Color(0xFF1A1A1A), Color(0xFFF07A1A)),
     Preset("Purple & Gold", Color(0xFF4B2A86), Color(0xFFE2B53A)),
     Preset("Navy & Red", Color(0xFF14284B), Color(0xFFD6343A)),
+    // Append only: the chosen preset is saved by index.
+    Preset("Naruto Orange & Black", Color(0xFFF5821F), Color(0xFF111111)),
 )
 
 /** Launcher settings, saved on the phone. */

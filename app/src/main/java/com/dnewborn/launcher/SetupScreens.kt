@@ -38,6 +38,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -151,7 +152,7 @@ fun AdminScreen(repo: CorpsRepository, onBack: () -> Unit, open: (String) -> Uni
                 horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(14.dp),
             ) {
                 Box(Modifier.padding(top = 16.dp).size(96.dp).clip(CircleShape).background(Ink), contentAlignment = Alignment.Center) {
-                    Icon(Icons.Filled.Check, null, tint = Color.White, modifier = Modifier.size(44.dp))
+                    Icon(Icons.Filled.Check, null, tint = OnInk, modifier = Modifier.size(44.dp))
                 }
                 Text("POSTED", style = Racing, fontSize = 32.sp, color = Ink)
                 Text("“$title” is now on every member’s home screen.", color = Muted, fontSize = 15.sp, lineHeight = 22.sp)
@@ -169,6 +170,12 @@ fun AdminScreen(repo: CorpsRepository, onBack: () -> Unit, open: (String) -> Uni
 
 @Composable
 fun OnboardingScreen(state: LauncherState, repo: CorpsRepository, startStep: Int = 0, onDone: () -> Unit) {
+    // The welcome flow keeps the fixed D'Newborn black & white look, whatever colors the user chose.
+    CompositionLocalProvider(LocalLTheme provides LTheme(PRESETS[0], false)) { Onboarding(state, repo, startStep, onDone) }
+}
+
+@Composable
+private fun Onboarding(state: LauncherState, repo: CorpsRepository, startStep: Int, onDone: () -> Unit) {
     var step by remember { mutableIntStateOf(startStep) }
     var busy by remember { mutableStateOf(false) }
     val context = LocalContext.current

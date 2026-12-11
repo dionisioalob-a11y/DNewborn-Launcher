@@ -63,6 +63,7 @@ import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -109,6 +110,9 @@ val DOCK_APPS = listOf(
     CorpsApp("Browser", "Browser", Icons.Filled.Public),
 )
 
+/** The theme every app screen reads; LauncherApp provides the user's choice. */
+val LocalLTheme = staticCompositionLocalOf { LTheme(PRESETS[0], false) }
+
 /** Colors worked out from the chosen corps colors, so text always stays readable. */
 class LTheme(p: Preset, dark: Boolean) {
     val primary = p.primary
@@ -116,10 +120,12 @@ class LTheme(p: Preset, dark: Boolean) {
     val onPrimary = on(p.primary)
     val onAccent = on(p.accent)
     val surface = if (dark) Color(0xFF1B1E23) else Color.White
-    val bg = if (dark) Color(0xFF111316) else Paper
+    val bg = if (dark) Color(0xFF111316) else Color(0xFFF6F5F2)
     val text = if (dark) Color(0xFFF2F2F0) else Color(0xFF16171A)
-    val muted = if (dark) Color(0xFFA3A8B0) else Muted
-    val border = if (dark) Color(0xFF2C3038) else Line
+    val muted = if (dark) Color(0xFFA3A8B0) else Color(0xFF5B5F66)
+    val border = if (dark) Color(0xFF2C3038) else Color(0xFFE4E2DD)
+    /** Subtle tint for boxes inside cards. */
+    val soft = if (dark) Color(0xFF252931) else Color(0xFFF1EFEA)
     val strong = if (contrast(primary, surface) >= contrast(accent, surface)) primary else accent
     val onStrong = on(strong)
     val badge = if (contrast(accent, surface) < 1.6) strong else accent
@@ -149,7 +155,7 @@ fun HomeScreen(
     rosterCount: Int = 0,
     signOut: () -> Unit = {},
 ) {
-    val t = LTheme(PRESETS[state.preset], state.dark)
+    val t = LocalLTheme.current
     val iconShape: Shape = when (state.shape) {
         "Circle" -> CircleShape
         "Square" -> RoundedCornerShape(10.dp)

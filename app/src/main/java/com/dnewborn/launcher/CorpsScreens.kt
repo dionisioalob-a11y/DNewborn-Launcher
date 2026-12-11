@@ -58,7 +58,7 @@ import java.time.LocalDate
 @Composable
 fun SearchField(value: String, onChange: (String) -> Unit, hint: String) {
     Row(
-        Modifier.fillMaxWidth().height(46.dp).clip(RoundedCornerShape(23.dp)).background(Color.White)
+        Modifier.fillMaxWidth().height(46.dp).clip(RoundedCornerShape(23.dp)).background(Card)
             .border(1.dp, Line, RoundedCornerShape(23.dp)).padding(horizontal = 16.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
@@ -83,7 +83,7 @@ fun ChipRow(options: List<String>, selected: String, onSelect: (String) -> Unit)
 
 @Composable
 private fun Modifier.sheet(): Modifier = this.fillMaxWidth().clip(RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp))
-    .background(Color.White).noRipple().navigationBarsPadding().imePadding().padding(start = 20.dp, end = 20.dp, top = 12.dp, bottom = 24.dp)
+    .background(Card).noRipple().navigationBarsPadding().imePadding().padding(start = 20.dp, end = 20.dp, top = 12.dp, bottom = 24.dp)
 
 @Composable
 fun MembersScreen(repo: CorpsRepository, onBack: () -> Unit) {
@@ -253,7 +253,7 @@ fun Stat(big: String, label: String, modifier: Modifier = Modifier) {
 @Composable
 fun Tag(text: String, dark: Boolean = true) {
     Box(Modifier.clip(RoundedCornerShape(8.dp)).background(if (dark) Ink else Track).padding(horizontal = 8.dp, vertical = 4.dp)) {
-        Text(text, color = if (dark) Color.White else Ink, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+        Text(text, color = if (dark) OnInk else Ink, fontSize = 11.sp, fontWeight = FontWeight.Bold)
     }
 }
 
@@ -299,8 +299,8 @@ fun PracticeScreen(repo: CorpsRepository, onBack: () -> Unit, onAdd: () -> Unit,
                 .clickable(onClick = onAdd).padding(horizontal = 20.dp),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            Icon(Icons.Filled.Add, null, tint = Color.White)
-            Text("Add practice", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+            Icon(Icons.Filled.Add, null, tint = OnInk)
+            Text("Add practice", color = OnInk, fontSize = 15.sp, fontWeight = FontWeight.Bold)
         }
     }) {
         LazyColumn(
@@ -466,7 +466,7 @@ fun BookingScreen(repo: CorpsRepository, onBack: () -> Unit) {
                 }
             } else if (sent) {
                 Column(Modifier.fillMaxWidth().card().padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Box(Modifier.size(56.dp).clip(CircleShape).background(Ink), contentAlignment = Alignment.Center) { Icon(Icons.Filled.Check, null, tint = Color.White) }
+                    Box(Modifier.size(56.dp).clip(CircleShape).background(Ink), contentAlignment = Alignment.Center) { Icon(Icons.Filled.Check, null, tint = OnInk) }
                     Text("REQUEST SENT", style = Racing, fontSize = 26.sp, color = Ink)
                     Text("Sent to the officers.", color = Muted, fontSize = 14.sp, textAlign = TextAlign.Center)
                     BigButton("Send another", { sent = false; fields.clear() }, filled = false, modifier = Modifier.padding(top = 4.dp).width(180.dp))
@@ -493,17 +493,17 @@ fun BookingScreen(repo: CorpsRepository, onBack: () -> Unit) {
 }
 
 @Composable
-fun FormField(label: String, value: String, onChange: (String) -> Unit, hint: String, lines: Int = 1, dark: Boolean = false) {
+fun FormField(label: String, value: String, onChange: (String) -> Unit, hint: String, lines: Int = 1) {
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Text(label, color = if (dark) Color.White else Ink, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+        Text(label, color = Ink, fontSize = 13.sp, fontWeight = FontWeight.Bold)
         BasicTextField(
             value = value, onValueChange = onChange, singleLine = lines == 1, minLines = lines,
-            textStyle = TextStyle(color = if (dark) Color.White else Ink, fontSize = 16.sp),
-            cursorBrush = SolidColor(if (dark) Color.White else Ink),
+            textStyle = TextStyle(color = Ink, fontSize = 16.sp),
+            cursorBrush = SolidColor(Ink),
             modifier = Modifier.fillMaxWidth().heightIn(min = 50.dp).clip(RoundedCornerShape(12.dp))
-                .background(if (dark) Color(0xFF1F1F1F) else Color.White)
-                .border(1.dp, if (dark) Muted else Line, RoundedCornerShape(12.dp)).padding(horizontal = 14.dp, vertical = 14.dp),
-            decorationBox = { inner -> if (value.isEmpty()) Text(hint, color = if (dark) Color(0xFF9A9EA5) else Muted, fontSize = 16.sp); inner() },
+                .background(Card)
+                .border(1.dp, Line, RoundedCornerShape(12.dp)).padding(horizontal = 14.dp, vertical = 14.dp),
+            decorationBox = { inner -> if (value.isEmpty()) Text(hint, color = Muted, fontSize = 16.sp); inner() },
         )
     }
 }
