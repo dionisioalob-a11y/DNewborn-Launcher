@@ -68,6 +68,11 @@ class CorpsTest {
         assertEquals(listOf("b", "a"), sortNews(listOf(news("a", false, 1), news("b", false, 2))).map { it.id })
     }
 
+    @Test fun sortBookingsNewestFirstPendingOnTop() {
+        fun b(id: String, at: Long) = BookingDoc(id, "e", "d", "p", "w", "", "Pending", at)
+        assertEquals(listOf("local", "new", "old"), sortBookings(listOf(b("old", 1), b("local", Long.MAX_VALUE), b("new", 5))).map { it.id })
+    }
+
     @Test fun newSinceCounts() {
         val n = listOf(news("a", false, 10), news("b", false, 3))
         val p = listOf(pr("2026-12-12") to 6L, pr("2026-12-13") to 5L)

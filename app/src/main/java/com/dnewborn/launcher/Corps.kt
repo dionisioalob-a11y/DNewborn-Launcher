@@ -105,6 +105,8 @@ fun splitGigs(list: List<GigDoc>, today: LocalDate): Pair<List<GigDoc>, List<Gig
 fun sortNews(list: List<NewsDoc>): List<NewsDoc> =
     list.sortedWith(compareByDescending<NewsDoc> { it.pinned }.thenByDescending { it.createdAtMillis })
 
+fun sortBookings(list: List<BookingDoc>): List<BookingDoc> = list.sortedByDescending { it.createdAtMillis }
+
 fun newSince(
     news: List<NewsDoc>, practices: List<Pair<PracticeDoc, Long>>, gigs: List<Pair<GigDoc, Long>>, lastSeenMillis: Long,
 ): Int = news.count { it.createdAtMillis > lastSeenMillis } +

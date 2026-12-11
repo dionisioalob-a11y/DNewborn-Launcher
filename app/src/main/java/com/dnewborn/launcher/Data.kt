@@ -2,7 +2,6 @@ package com.dnewborn.launcher
 
 import android.content.Context
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.Color
@@ -25,14 +24,6 @@ val SONGS = listOf(
     Song("[Ballad]", "Field show", 72, "2:50"),
     Song("[Drum feature]", "Feature", 140, "1:45"),
     Song("[Closer]", "Field show", 128, "2:30"),
-)
-
-data class BookingReq(val event: String, val date: String, val place: String, val who: String, val status: String, val notes: String = "")
-
-val BOOKINGS = listOf(
-    BookingReq("Barangay fiesta parade", "[Date]", "[Barangay]", "[Barangay captain]", "Pending"),
-    BookingReq("Wedding entrance", "[Date]", "[Venue]", "[Client name]", "Pending"),
-    BookingReq("School foundation day", "[Date]", "[School]", "[Teacher in charge]", "Accepted"),
 )
 
 data class Preset(val name: String, val primary: Color, val accent: Color)
@@ -63,9 +54,6 @@ class LauncherState(context: Context) {
         private set
     var section by mutableStateOf(prefs.getString("section", "Snare") ?: "Snare")
         private set
-
-    /** Booking requests, newest first. Kept in memory for now. */
-    val bookings = mutableStateListOf<BookingReq>().apply { addAll(BOOKINGS) }
 
     @JvmName("savePreset") fun setPreset(v: Int) { preset = v; prefs.edit().putInt("preset", v).apply() }
     @JvmName("saveShape") fun setShape(v: String) { shape = v; prefs.edit().putString("shape", v).apply() }

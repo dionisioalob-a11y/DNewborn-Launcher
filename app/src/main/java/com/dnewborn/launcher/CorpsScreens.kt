@@ -425,12 +425,14 @@ fun GigDetail(g: GigDoc, upcoming: Boolean, rsvp: Boolean?, onRsvp: (Boolean) ->
 // ---------------- Booking ----------------
 
 @Composable
-fun BookingScreen(state: LauncherState, onBack: () -> Unit) {
+fun BookingScreen(repo: CorpsRepository, onBack: () -> Unit) {
     var tab by remember { mutableStateOf("Requests") }
     var type by remember { mutableStateOf("Fiesta") }
     var sent by remember { mutableStateOf(false) }
     val fields = remember { mutableStateMapOf<String, String>() }
-    val pending = state.bookings.count { it.status == "Pending" }
+    val officer = repo.gate == Gate.Officer
+    val bookings = sortBookings(repo.bookings)
+    val pending = bookings.count { it.status == "Pending" }
     val ready = listOf("date", "place", "who").all { !fields[it].isNullOrBlank() }
 
     AppScreen("Booking", "Requests to hire the corps", onBack) {
@@ -443,7 +445,8 @@ fun BookingScreen(state: LauncherState, onBack: () -> Unit) {
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             if (tab == "Requests") {
-                state.bookings.forEachIndexed { i, r ->
+                if (bookings.isEmpty()) Text(if (officer) "No requests yet" else "You haven't sent a request yet", color = Muted, fontSize = 14.sp, modifier = Modifier.padding(vertical = 40.dp))
+                bookings.forEach { r ->
                     val st = r.status
                     Column(Modifier.fillMaxWidth().card().padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         Row {
@@ -455,18 +458,17 @@ fun BookingScreen(state: LauncherState, onBack: () -> Unit) {
                             Tag(st, dark = st == "Accepted")
                         }
                         if (r.notes.isNotBlank()) Text(r.notes, color = Ink, fontSize = 14.sp, lineHeight = 20.sp)
-                        if (st == "Pending") Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            BigButton("Accept", { state.bookings[i] = r.copy(status = "Accepted") }, Modifier.weight(1f))
-                            BigButton("Decline", { state.bookings[i] = r.copy(status = "Declined") }, Modifier.weight(1f), filled = false)
+                        if (officer && st == "Pending") Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            BigButton("Accept", { repo.launch { setBookingStatus(r.id, "Accepted") } }, Modifier.weight(1f))
+                            BigButton("Decline", { repo.launch { setBookingStatus(r.id, "Declined") } }, Modifier.weight(1f), filled = false)
                         }
                     }
                 }
             } else if (sent) {
                 Column(Modifier.fillMaxWidth().card().padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Box(Modifier.size(56.dp).clip(CircleShape).background(Ink), contentAlignment = Alignment.Center) { Icon(Icons.Filled.Check, null, tint = Color.White) }
-                    Text("REQUEST SAVED", style = Racing, fontSize = 26.sp, color = Ink)
-                    // shortcut: requests stay on this phone; change this text once they sync to officers (Firebase step in README).
-                    Text("It’s in Requests on this phone. Tell an officer about it: requests don’t reach their phones yet.", color = Muted, fontSize = 14.sp, textAlign = TextAlign.Center)
+                    Text("REQUEST SENT", style = Racing, fontSize = 26.sp, color = Ink)
+                    Text("Sent to the officers.", color = Muted, fontSize = 14.sp, textAlign = TextAlign.Center)
                     BigButton("Send another", { sent = false; fields.clear() }, filled = false, modifier = Modifier.padding(top = 4.dp).width(180.dp))
                 }
             } else {
@@ -479,7 +481,9 @@ fun BookingScreen(state: LauncherState, onBack: () -> Unit) {
                 FormField("Your name and mobile number", fields["who"] ?: "", { fields["who"] = it }, "Juan Dela Cruz · 09XX XXX XXXX")
                 FormField("Notes", fields["notes"] ?: "", { fields["notes"] = it }, "How long, how many songs, anything else", lines = 3)
                 BigButton("Send request", {
-                    state.bookings.add(0, BookingReq(type, fields["date"]!!.trim(), fields["place"]!!.trim(), fields["who"]!!.trim(), "Pending", fields["notes"].orEmpty().trim()))
+                    val (e, d, p, w, n) = listOf(type, fields["date"]!!.trim(), fields["place"]!!.trim(), fields["who"]!!.trim(), fields["notes"].orEmpty().trim())
+                    // Fire and forget: offline the write waits for sync, but the cache shows it in Requests at once.
+                    repo.launch { sendBooking(e, d, p, w, n) }
                     sent = true
                 }, Modifier.fillMaxWidth(), enabled = ready)
                 if (!ready) Text("Fill in date, place and your name and number to send.", color = Muted, fontSize = 13.sp)

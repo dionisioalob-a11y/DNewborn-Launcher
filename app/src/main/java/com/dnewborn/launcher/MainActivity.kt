@@ -108,7 +108,7 @@ fun LauncherApp(state: LauncherState, repo: CorpsRepository) {
         "members" -> MembersScreen(repo, home)
         "practice" -> PracticeScreen(repo, home, onAdd = { go("admin") }, onEdit = edit)
         "gigs" -> GigsScreen(repo, home, onEdit = edit)
-        "booking" -> BookingScreen(state, home)
+        "booking" -> BookingScreen(repo, home)
         "music" -> MusicScreen(state, home)
         "drill" -> DrillScreen(home)
         "checkin" -> CheckInScreen(home)
