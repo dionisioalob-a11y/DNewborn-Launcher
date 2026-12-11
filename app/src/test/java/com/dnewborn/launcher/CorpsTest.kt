@@ -80,4 +80,13 @@ class CorpsTest {
         assertTrue(isPlaceholderPhone(""))
         assertFalse(isPlaceholderPhone("09171234567"))
     }
+
+    @Test fun roster() {
+        fun u(name: String, section: String, status: String) = UserDoc(name, name, "", section, "Member", false, status, "", "", "")
+        val all = listOf(u("Zed Cruz", "Snare", "approved"), u("Ana Lim", "Lyre", "approved"), u("Bo Tan", "Snare", "pending"), u("Cy Uy", "Snare", "removed"))
+        assertEquals(listOf("Ana Lim", "Zed Cruz"), rosterOf(all, "All", "").map { it.name })
+        assertEquals(listOf("Zed Cruz"), rosterOf(all, "Snare", "").map { it.name })
+        assertEquals(listOf("Ana Lim"), rosterOf(all, "All", "  an ").map { it.name })
+        assertTrue(rosterOf(all, "Lyre", "zed").isEmpty())
+    }
 }

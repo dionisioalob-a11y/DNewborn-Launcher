@@ -100,7 +100,7 @@ fun LauncherApp(state: LauncherState, repo: CorpsRepository) {
     }
 
     when (screen) {
-        "members" -> MembersScreen(home)
+        "members" -> MembersScreen(repo, home)
         "practice" -> PracticeScreen(state, home, onAdd = { go("admin") })
         "gigs" -> GigsScreen(state, home)
         "booking" -> BookingScreen(state, home)
@@ -122,6 +122,7 @@ fun LauncherApp(state: LauncherState, repo: CorpsRepository) {
             dock = { openDockApp(context, it) },
             homePresses = homePresses,
             gate = gate,
+            rosterCount = repo.users.count { it.status == "approved" },
             signOut = { scope.launch { signOutAll(context, repo) } },
         )
     }
@@ -154,12 +155,12 @@ fun launchPackage(context: Context, pkg: String) {
 }
 
 /** Opens the dialer (or messages, when [text]) for a member. The member taps call/send there, so no permission is needed. */
-fun contactMember(context: Context, m: Member, text: Boolean) {
-    if (m.phone.startsWith("[")) {
-        Toast.makeText(context, "No number for ${m.name} yet", Toast.LENGTH_SHORT).show()
+fun contactMember(context: Context, name: String, phone: String, text: Boolean) {
+    if (isPlaceholderPhone(phone)) {
+        Toast.makeText(context, "No number for $name yet", Toast.LENGTH_SHORT).show()
         return
     }
-    val intent = Intent(if (text) Intent.ACTION_SENDTO else Intent.ACTION_DIAL, Uri.parse((if (text) "smsto:" else "tel:") + m.phone))
+    val intent = Intent(if (text) Intent.ACTION_SENDTO else Intent.ACTION_DIAL, Uri.parse((if (text) "smsto:" else "tel:") + phone))
         .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
     try {
         context.startActivity(intent)

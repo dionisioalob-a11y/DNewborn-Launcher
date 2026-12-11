@@ -16,26 +16,6 @@ import androidx.compose.ui.graphics.Color
 
 val SECTIONS = listOf("Bugle", "Double drum", "Snare", "Triple / Quadro", "Lyre")
 
-/** [phone]: add the real number per member, e.g. `phone = "09171234567"`. */
-data class Member(val name: String, val section: String, val role: String, val since: String, val attend: String, val gigs: Int, val size: String, val phone: String = "[09XX XXX XXXX]") {
-    val isOfficer get() = role != "Member" && role != "Rookie"
-}
-
-val MEMBERS = listOf(
-    Member("Paolo Villacarlos", "Double drum", "Corps leader", "2016", "98%", 42, "L"),
-    Member("Kim Ybañez", "Snare", "Section leader", "2017", "95%", 38, "M"),
-    Member("Jun Rey Monteclaro", "Snare", "Member", "2019", "90%", 30, "M"),
-    Member("Aldrin Despi", "Triple / Quadro", "Section leader", "2018", "93%", 35, "L"),
-    Member("Mark Gonzaga", "Triple / Quadro", "Member", "2022", "86%", 18, "S"),
-    Member("Rica Batiancila", "Lyre", "Section leader", "2016", "97%", 41, "S"),
-    Member("Shiela Mae Pepito", "Lyre", "Member", "2023", "88%", 12, "S"),
-    Member("Joshua Ilustrisimo", "Double drum", "Member", "2021", "84%", 21, "XL"),
-    Member("Kent Arcenal", "Bugle", "Section leader", "2020", "91%", 26, "M"),
-    Member("Angel Tabanao", "Bugle", "Member", "2018", "96%", 37, "S"),
-    Member("Jessa Ruiz", "Lyre", "Member", "2024", "89%", 8, "S"),
-    Member("Vince Desabille", "Bugle", "Rookie", "2026", "80%", 2, "M"),
-)
-
 data class Practice(val title: String, val time: String, val focus: String, val going: Int)
 
 val PRACTICE_PLAN = listOf(

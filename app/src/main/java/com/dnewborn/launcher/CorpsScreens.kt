@@ -49,6 +49,13 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import android.widget.Toast
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.launch
 import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.temporal.TemporalAdjusters
@@ -80,21 +87,34 @@ fun ChipRow(options: List<String>, selected: String, onSelect: (String) -> Unit)
 // ---------------- Members ----------------
 
 @Composable
-fun MembersScreen(onBack: () -> Unit) {
+private fun Modifier.sheet(): Modifier = this.fillMaxWidth().clip(RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp))
+    .background(Color.White).noRipple().navigationBarsPadding().imePadding().padding(start = 20.dp, end = 20.dp, top = 12.dp, bottom = 24.dp)
+
+@Composable
+fun MembersScreen(repo: CorpsRepository, onBack: () -> Unit) {
     var section by remember { mutableStateOf("All") }
     var query by remember { mutableStateOf("") }
-    var selected by remember { mutableStateOf<Member?>(null) }
+    var selectedUid by remember { mutableStateOf<String?>(null) }
+    var editing by remember { mutableStateOf(false) }
+    var showRemoved by remember { mutableStateOf(false) }
+    var confirmRemove by remember { mutableStateOf<UserDoc?>(null) }
     val context = androidx.compose.ui.platform.LocalContext.current
-    val list = MEMBERS.filter { (section == "All" || it.section == section) && (query.isBlank() || it.name.lowercase().contains(query.trim().lowercase())) }
+    val scope = rememberCoroutineScope()
+    LaunchedEffect(repo.lastError) {
+        repo.lastError?.let { Toast.makeText(context, it, Toast.LENGTH_LONG).show(); repo.lastError = null }
+    }
+    val officer = repo.gate == Gate.Officer
+    val total = rosterOf(repo.users, "All", "").size
+    val list = rosterOf(repo.users, section, query)
+    val pending = if (officer) repo.users.filter { it.status == "pending" } else emptyList()
+    val removed = if (officer) repo.users.filter { it.status == "removed" } else emptyList()
+    val selected = repo.users.find { it.uid == selectedUid }
+    val me = repo.me
 
-    AppScreen("Members", "${list.size} shown · ${MEMBERS.size} on the roster", onBack, overlay = {
+    AppScreen("Members", "${list.size} shown · $total on the roster", onBack, overlay = {
         selected?.let { m ->
-            Scrim({ selected = null }) {
-                Column(
-                    Modifier.align(Alignment.BottomCenter).fillMaxWidth().clip(RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp))
-                        .background(Color.White).noRipple().navigationBarsPadding().padding(start = 20.dp, end = 20.dp, top = 12.dp, bottom = 24.dp),
-                    verticalArrangement = Arrangement.spacedBy(16.dp),
-                ) {
+            Scrim({ selectedUid = null }) {
+                Column(Modifier.align(Alignment.BottomCenter).sheet(), verticalArrangement = Arrangement.spacedBy(16.dp)) {
                     Box(Modifier.align(Alignment.CenterHorizontally).size(width = 40.dp, height = 5.dp).clip(RoundedCornerShape(3.dp)).background(Line))
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                         Initials(m.name, 64.dp)
@@ -103,17 +123,57 @@ fun MembersScreen(onBack: () -> Unit) {
                             Text("${m.section} · ${m.role} · since ${m.since}", color = Muted, fontSize = 14.sp)
                         }
                     }
+                    Stat(m.uniformSize.ifBlank { "—" }, "Uniform size", Modifier.fillMaxWidth())
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Stat(m.attend, "Attendance", Modifier.weight(1f))
-                        Stat("${m.gigs}", "Gigs played", Modifier.weight(1f))
-                        Stat(m.size, "Uniform size", Modifier.weight(1f))
+                        BigButton("Call", { contactMember(context, m.name, m.phone, text = false) }, Modifier.weight(1f))
+                        BigButton("Message", { contactMember(context, m.name, m.phone, text = true) }, Modifier.weight(1f), filled = false)
                     }
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        BigButton("Call", { contactMember(context, m, text = false) }, Modifier.weight(1f))
-                        BigButton("Message", { contactMember(context, m, text = true) }, Modifier.weight(1f), filled = false)
+                    // Rules forbid officers changing their own status or officer flag, so no buttons on their own card.
+                    if (officer && m.uid != repo.uid) {
+                        var role by remember(m.uid, m.officer) { mutableStateOf(if (m.officer) "Member" else "Section leader") }
+                        FormField(if (m.officer) "Role after removing officer" else "Officer role", role, { role = it }, "e.g. Section leader")
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            BigButton(
+                                if (m.officer) "Remove officer" else "Make officer",
+                                { scope.launch { repo.setOfficer(m.uid, !m.officer, role.trim()) } },
+                                Modifier.weight(1f), filled = false, enabled = role.isNotBlank(),
+                            )
+                            BigButton("Remove from corps", { confirmRemove = m }, Modifier.weight(1f), filled = false)
+                        }
                     }
                 }
             }
+        }
+        if (editing) {
+            var name by remember { mutableStateOf(me?.name.orEmpty()) }
+            var sec by remember { mutableStateOf(me?.section.orEmpty()) }
+            var phone by remember { mutableStateOf(me?.phone?.takeUnless(::isPlaceholderPhone).orEmpty()) }
+            Scrim({ editing = false }) {
+                Column(Modifier.align(Alignment.BottomCenter).sheet(), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                    Text("MY PROFILE", style = Racing, fontSize = 26.sp, color = Ink)
+                    FormField("Name", name, { name = it }, "Your full name")
+                    Text("Section", color = Ink, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        SECTIONS.forEach { Pill(it, it == sec, { sec = it }) }
+                    }
+                    FormField("Mobile number", phone, { phone = it }, "09XX XXX XXXX")
+                    BigButton("Save", {
+                        scope.launch { repo.updateMyProfile(name.trim(), sec, phone.trim()) }
+                        editing = false
+                    }, Modifier.fillMaxWidth(), enabled = name.isNotBlank())
+                }
+            }
+        }
+        confirmRemove?.let { m ->
+            AlertDialog(
+                onDismissRequest = { confirmRemove = null },
+                title = { Text("Remove ${m.name}?") },
+                text = { Text("They lose access to the corps screens. An officer can approve them again later.") },
+                confirmButton = {
+                    TextButton({ scope.launch { repo.setStatus(m.uid, "removed") }; confirmRemove = null; selectedUid = null }) { Text("Remove") }
+                },
+                dismissButton = { TextButton({ confirmRemove = null }) { Text("Cancel") } },
+            )
         }
     }) {
         Column(Modifier.padding(start = 20.dp, end = 20.dp, top = 14.dp)) { SearchField(query, { query = it }, "Search by name") }
@@ -124,20 +184,69 @@ fun MembersScreen(onBack: () -> Unit) {
             contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 12.dp, bottom = 24.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            items(list) { m ->
+            item {
                 Row(
-                    Modifier.fillMaxWidth().card(16.dp).clickable { selected = m }.padding(12.dp),
+                    Modifier.fillMaxWidth().card(16.dp).clickable { editing = true }.padding(12.dp),
+                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    Initials(me?.name.orEmpty(), bg = Muted)
+                    Column(Modifier.weight(1f)) {
+                        Text("Edit my profile", color = Ink, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                        val phone = me?.phone?.takeUnless(::isPlaceholderPhone) ?: "add your mobile number"
+                        Text("${me?.section.orEmpty()} · $phone", color = Muted, fontSize = 13.sp)
+                    }
+                }
+            }
+            if (pending.isNotEmpty()) {
+                item { SectionLabel("Waiting for approval (${pending.size})") }
+                items(pending, key = { "p" + it.uid }) { u ->
+                    ApprovalCard(u, { scope.launch { repo.setStatus(u.uid, "approved") } }) { scope.launch { repo.setStatus(u.uid, "removed") } }
+                }
+            }
+            if (removed.isNotEmpty()) {
+                item {
+                    Row(Modifier.fillMaxWidth().heightIn(min = 44.dp).clickable { showRemoved = !showRemoved }, verticalAlignment = Alignment.CenterVertically) {
+                        SectionLabel("Removed (${removed.size})")
+                        Spacer(Modifier.weight(1f))
+                        Text(if (showRemoved) "Hide" else "Show", color = Ink, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                    }
+                }
+                if (showRemoved) items(removed, key = { "r" + it.uid }) { u ->
+                    ApprovalCard(u, { scope.launch { repo.setStatus(u.uid, "approved") } }, onReject = null)
+                }
+            }
+            if (officer) item { SectionLabel("Roster") }
+            items(list, key = { it.uid }) { m ->
+                Row(
+                    Modifier.fillMaxWidth().card(16.dp).clickable { selectedUid = m.uid }.padding(12.dp),
                     verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
                     Initials(m.name)
                     Column(Modifier.weight(1f)) {
                         Text(m.name, color = Ink, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
-                        Text("${m.section} · ${m.attend} attendance", color = Muted, fontSize = 13.sp)
+                        Text("${m.section} · ${m.role}", color = Muted, fontSize = 13.sp)
                     }
-                    if (m.isOfficer) Tag(m.role)
+                    if (m.officer) Tag(m.role)
                 }
             }
             if (list.isEmpty()) item { Text("No members match.", color = Muted, fontSize = 14.sp, modifier = Modifier.padding(vertical = 40.dp)) }
+        }
+    }
+}
+
+@Composable
+private fun ApprovalCard(u: UserDoc, onApprove: () -> Unit, onReject: (() -> Unit)?) {
+    Column(Modifier.fillMaxWidth().card(16.dp).padding(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Initials(u.name)
+            Column {
+                Text(u.name.ifBlank { u.email }, color = Ink, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                Text("${u.section} · ${u.email}", color = Muted, fontSize = 13.sp)
+            }
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            BigButton("Approve", onApprove, Modifier.weight(1f))
+            if (onReject != null) BigButton("Reject", onReject, Modifier.weight(1f), filled = false)
         }
     }
 }

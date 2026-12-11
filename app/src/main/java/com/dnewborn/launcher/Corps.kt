@@ -104,3 +104,10 @@ fun newSince(
     practices.count { it.second > lastSeenMillis } + gigs.count { it.second > lastSeenMillis }
 
 fun isPlaceholderPhone(phone: String): Boolean = phone.isBlank() || phone.startsWith("[")
+
+/** Approved users in [section] ("All" for every section) whose name contains [query], sorted by name. */
+fun rosterOf(users: List<UserDoc>, section: String, query: String): List<UserDoc> {
+    val q = query.trim().lowercase()
+    return users.filter { it.status == "approved" && (section == "All" || it.section == section) && it.name.lowercase().contains(q) }
+        .sortedBy { it.name.lowercase() }
+}

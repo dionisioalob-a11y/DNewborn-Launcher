@@ -148,6 +148,7 @@ fun HomeScreen(
     dock: (String) -> Unit,
     homePresses: Int = 0,
     gate: Gate = Gate.SignedOut,
+    rosterCount: Int = 0,
     signOut: () -> Unit = {},
 ) {
     val t = LTheme(PRESETS[state.preset], state.dark)
@@ -258,7 +259,7 @@ fun HomeScreen(
                 // Small widgets
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     SmallWidget("Next gig", "[DATE]", "[Fiesta / parade]", t, Modifier.weight(1f)) { open("gigs") }
-                    SmallWidget("Roster", "${MEMBERS.size}", "members · ${SECTIONS.size} sections", t, Modifier.weight(1f)) { open("members") }
+                    SmallWidget("Roster", "$rosterCount", "members · ${SECTIONS.size} sections", t, Modifier.weight(1f)) { open("members") }
                 }
             }
 
