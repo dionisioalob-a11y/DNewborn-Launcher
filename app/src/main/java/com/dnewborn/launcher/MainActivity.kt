@@ -12,7 +12,15 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.LocalContentColor
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.darkColorScheme
+import androidx.compose.material3.lightColorScheme
+import androidx.compose.runtime.SideEffect
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalView
+import androidx.core.view.WindowCompat
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
@@ -61,7 +69,36 @@ class MainActivity : ComponentActivity() {
 @Composable
 fun LauncherApp(state: LauncherState, repo: CorpsRepository) {
     val t = LTheme(PRESETS[state.preset], state.dark)
-    CompositionLocalProvider(LocalLTheme provides t, LocalContentColor provides t.text) { LauncherRoutes(state, repo) }
+    MaterialTheme(colorScheme = colorSchemeFor(t, state.dark)) {
+        CompositionLocalProvider(LocalLTheme provides t, LocalContentColor provides t.text) { LauncherRoutes(state, repo) }
+    }
+}
+
+/** Material colors (dialogs, date picker) taken from the corps theme. */
+private fun colorSchemeFor(t: LTheme, dark: Boolean): ColorScheme {
+    val base = if (dark) darkColorScheme() else lightColorScheme()
+    return base.copy(
+        primary = t.strong, onPrimary = t.onStrong,
+        primaryContainer = t.strong, onPrimaryContainer = t.onStrong,
+        secondary = t.badge, onSecondary = t.onBadge,
+        background = t.bg, onBackground = t.text,
+        surface = t.surface, onSurface = t.text, onSurfaceVariant = t.muted,
+        surfaceContainerHigh = t.surface, surfaceContainerHighest = t.surface, surfaceContainer = t.surface,
+        outline = t.border, outlineVariant = t.border,
+    )
+}
+
+/** Dark status/navigation bar icons on light colors, light icons on dark ones. */
+@Composable
+private fun SystemBarIcons(top: Color, bottom: Color) {
+    val view = LocalView.current
+    SideEffect {
+        val window = (view.context as? android.app.Activity)?.window ?: return@SideEffect
+        WindowCompat.getInsetsController(window, view).apply {
+            isAppearanceLightStatusBars = LTheme.on(top) != Color.White
+            isAppearanceLightNavigationBars = LTheme.on(bottom) != Color.White
+        }
+    }
 }
 
 @Composable
@@ -99,6 +136,16 @@ private fun LauncherRoutes(state: LauncherState, repo: CorpsRepository) {
     val scope = rememberCoroutineScope()
     // One place shows write/listener failures, so a rejection after leaving a screen still toasts.
     ShowErrors(repo)
+
+    // Bar icons follow what is drawn under them: welcome is fixed black, home is the primary color,
+    // other screens have an Ink header on a Paper body.
+    val t = LocalLTheme.current
+    val welcome = !state.onboarded || screen == "welcome" || screen == "signin"
+    when {
+        welcome -> SystemBarIcons(Color(0xFF141414), Color(0xFF141414))
+        screen == "home" -> SystemBarIcons(t.primary, t.primary)
+        else -> SystemBarIcons(t.strong, t.bg)
+    }
 
     if (!state.onboarded) {
         OnboardingScreen(state, repo, onDone = { state.finishOnboarding(); screen = "home" })
