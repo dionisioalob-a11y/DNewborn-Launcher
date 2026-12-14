@@ -195,13 +195,11 @@ private fun Onboarding(state: LauncherState, repo: CorpsRepository, startStep: I
             busy = false
         }
     }
-    // Step 2's section goes to the user doc: update it, or create it if the doc isn't there yet.
+    // Step 2's section goes to the user doc. LauncherRoutes alone creates the doc; here repo.me may still be
+    // null on a slow network even though the doc exists, so update the section field without waiting for it.
     val saveSection: () -> Unit = {
-        if (signedIn) scope.launch {
-            val me = repo.me
-            if (me == null) myNameAndEmail().let { (n, e) -> repo.ensureMyDoc(n, e, state.section) }
-            else if (me.section != state.section) repo.updateMyProfile(me.name, state.section, me.phone)
-        }
+        val uid = repo.uid
+        if (uid != null && repo.me?.section != state.section) repo.launch { update("users/$uid", mapOf("section" to state.section)) }
     }
 
     Box(Modifier.fillMaxSize().background(Ink)) {

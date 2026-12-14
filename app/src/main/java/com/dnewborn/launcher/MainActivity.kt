@@ -1,8 +1,10 @@
 package com.dnewborn.launcher
 
 import android.content.ActivityNotFoundException
+import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.net.Uri
 import android.os.Bundle
 import android.provider.MediaStore
@@ -20,6 +22,7 @@ import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.SideEffect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalView
+import androidx.core.content.ContextCompat
 import androidx.core.view.WindowCompat
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -107,7 +110,23 @@ private fun LauncherRoutes(state: LauncherState, repo: CorpsRepository) {
     var apps by remember { mutableStateOf<List<InstalledApp>>(emptyList()) }
     val context = androidx.compose.ui.platform.LocalContext.current
 
-    LaunchedEffect(Unit) { apps = loadInstalledApps(context) }
+    // A launcher runs for days: reload the drawer whenever an app is installed, removed or updated.
+    var appsVersion by remember { mutableIntStateOf(0) }
+    LaunchedEffect(appsVersion) { apps = loadInstalledApps(context) }
+    DisposableEffect(context) {
+        val receiver = object : BroadcastReceiver() {
+            override fun onReceive(c: Context, i: Intent) { appsVersion++ }
+        }
+        val filter = IntentFilter().apply {
+            addAction(Intent.ACTION_PACKAGE_ADDED)
+            addAction(Intent.ACTION_PACKAGE_REMOVED)
+            addAction(Intent.ACTION_PACKAGE_CHANGED)
+            addDataScheme("package")
+        }
+        // Package broadcasts come from the system, which reaches a not-exported receiver.
+        ContextCompat.registerReceiver(context, receiver, filter, ContextCompat.RECEIVER_NOT_EXPORTED)
+        onDispose { context.unregisterReceiver(receiver) }
+    }
 
     // The post being edited on the "admin" screen; any other navigation clears it.
     var editing by remember { mutableStateOf<PostEdit?>(null) }
@@ -130,7 +149,7 @@ private fun LauncherRoutes(state: LauncherState, repo: CorpsRepository) {
     LaunchedEffect(repo.uid, repo.gate, repo.ready) {
         if (repo.gate == Gate.Joining && repo.ready) {
             val (name, email) = myNameAndEmail()
-            repo.ensureMyDoc(name, email, state.section)
+            repo.ensureMyDoc(name, email) { state.section }
         }
     }
     val scope = rememberCoroutineScope()

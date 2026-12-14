@@ -179,12 +179,13 @@ class CorpsRepository(context: Context) {
         try { block(d, u) } catch (e: CancellationException) { throw e } catch (e: Exception) { fail(e) }
     }
 
-    suspend fun ensureMyDoc(name: String, email: String, section: String) = write { d, u ->
+    /** [section] is read after the server check, so a section picked during that round trip is the one saved. */
+    suspend fun ensureMyDoc(name: String, email: String, section: () -> String) = write { d, u ->
         val ref = d.document("users/$u")
         if (ref.get().await().exists()) return@write
         ref.set(
             mapOf(
-                "name" to name, "email" to email, "section" to section, "role" to "Member",
+                "name" to name, "email" to email, "section" to section(), "role" to "Member",
                 "officer" to false, "status" to "pending", "phone" to "", "since" to Year.now().toString(),
                 "uniformSize" to "", "createdAt" to FieldValue.serverTimestamp(),
             )
