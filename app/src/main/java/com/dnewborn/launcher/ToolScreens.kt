@@ -41,6 +41,7 @@ import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -343,7 +344,14 @@ fun NewsScreen(repo: CorpsRepository, onBack: () -> Unit, onEdit: (PostEdit) -> 
                     }
                     Text(p.title, color = Ink, fontWeight = FontWeight.Bold, fontSize = 16.sp)
                     Text(p.body, color = LocalLTheme.current.text, fontSize = 14.sp, lineHeight = 21.sp)
-                    if (officer) EditDeleteRow(p.title, { onEdit(PostEdit(path, mapOf("title" to p.title, "body" to p.body))) }) { repo.launch { delete(path) } }
+                    if (officer) EditDeleteRow(
+                        p.title, { onEdit(PostEdit(path, mapOf("title" to p.title, "body" to p.body))) },
+                        extra = {
+                            TextButton({ repo.launch { update(path, mapOf("pinned" to !p.pinned)) } }) {
+                                Text(if (p.pinned) "Unpin" else "Pin", color = Ink, fontWeight = FontWeight.Bold)
+                            }
+                        },
+                    ) { repo.launch { delete(path) } }
                 }
             }
         }

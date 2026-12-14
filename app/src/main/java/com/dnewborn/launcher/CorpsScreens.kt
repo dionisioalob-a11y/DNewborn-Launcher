@@ -277,9 +277,10 @@ fun ShowErrors(repo: CorpsRepository) {
 
 /** Officer-only Edit and Delete links for a practice or gig card; Delete asks first. */
 @Composable
-fun EditDeleteRow(title: String, onEdit: () -> Unit, onDelete: () -> Unit) {
+fun EditDeleteRow(title: String, onEdit: () -> Unit, extra: @Composable () -> Unit = {}, onDelete: () -> Unit) {
     var confirm by remember { mutableStateOf(false) }
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+        extra()
         TextButton(onEdit) { Text("Edit", color = Ink, fontWeight = FontWeight.Bold) }
         TextButton({ confirm = true }) { Text("Delete", color = Ink, fontWeight = FontWeight.Bold) }
     }
