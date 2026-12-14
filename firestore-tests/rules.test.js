@@ -30,6 +30,7 @@ beforeEach(async () => {
   await env.clearFirestore();
   await env.withSecurityRulesDisabled(async (ctx) => {
     const db = ctx.firestore();
+    await setDoc(doc(db, "users/l"), user("l", { officer: true, leader: true, role: "Band leader" }));
     await setDoc(doc(db, "users/o"), user("o", { officer: true, role: "Captain" }));
     await setDoc(doc(db, "users/m"), user("m"));
     await setDoc(doc(db, "users/m2"), user("m2"));
@@ -72,6 +73,9 @@ describe("users: self sign-up", () => {
   it("stranger cannot create own doc as officer", async () => {
     await assertFails(setDoc(doc(as("s"), "users/s"), newUser({ officer: true })));
   });
+  it("stranger cannot create own doc as band leader", async () => {
+    await assertFails(setDoc(doc(as("s"), "users/s"), newUser({ leader: true })));
+  });
   it("stranger cannot create own doc with an officer role", async () => {
     await assertFails(setDoc(doc(as("s"), "users/s"), newUser({ role: "Captain" })));
   });
@@ -104,6 +108,10 @@ describe("users: own updates", () => {
   }
   it("m cannot update own officer", async () => {
     await assertFails(updateDoc(doc(as("m"), "users/m"), { officer: true }));
+  });
+  it("m and o cannot make themselves band leader", async () => {
+    await assertFails(updateDoc(doc(as("m"), "users/m"), { leader: true }));
+    await assertFails(updateDoc(doc(as("o"), "users/o"), { leader: true }));
   });
   it("m cannot update another user's name", async () => {
     await assertFails(updateDoc(doc(as("m"), "users/m2"), { name: "x" }));
@@ -241,10 +249,13 @@ describe("officer", () => {
     await assertSucceeds(getDoc(doc(as("o"), "users/p")));
     await assertSucceeds(getDocs(collection(as("o"), "users")));
   });
-  it("o can set another user's status, officer, role", async () => {
+  it("o can approve, re-role and remove plain members", async () => {
     await assertSucceeds(updateDoc(doc(as("o"), "users/p"), { status: "approved" }));
-    await assertSucceeds(updateDoc(doc(as("o"), "users/m"), { officer: true, role: "Drum Major" }));
+    await assertSucceeds(updateDoc(doc(as("o"), "users/m"), { role: "Drum Major" }));
     await assertSucceeds(updateDoc(doc(as("o"), "users/m2"), { status: "removed" }));
+  });
+  it("o cannot make an officer", async () => {
+    await assertFails(updateDoc(doc(as("o"), "users/m"), { officer: true, role: "Drum Major" }));
   });
   it("o cannot set an invalid user status", async () => {
     await assertFails(updateDoc(doc(as("o"), "users/p"), { status: "banned" }));
@@ -270,11 +281,35 @@ describe("officer", () => {
     await assertFails(updateDoc(doc(as("o"), "users/o"), { role: "Member" }));
     await assertFails(updateDoc(doc(as("o"), "users/o"), { status: "removed", officer: false, role: "Member" }));
   });
-  it("o can demote and remove another officer", async () => {
+  it("o cannot demote, re-role or remove another officer", async () => {
     await env.withSecurityRulesDisabled((ctx) => setDoc(doc(ctx.firestore(), "users/o2"), user("o2", { officer: true, role: "Captain" })));
-    await assertSucceeds(updateDoc(doc(as("o"), "users/o2"), { officer: false, role: "Member" }));
-    await env.withSecurityRulesDisabled((ctx) => updateDoc(doc(ctx.firestore(), "users/o2"), { officer: true }));
-    await assertSucceeds(updateDoc(doc(as("o"), "users/o2"), { status: "removed", officer: false, role: "Member" }));
+    await assertFails(updateDoc(doc(as("o"), "users/o2"), { officer: false, role: "Member" }));
+    await assertFails(updateDoc(doc(as("o"), "users/o2"), { role: "Drum Major" }));
+    await assertFails(updateDoc(doc(as("o"), "users/o2"), { status: "removed", officer: false, role: "Member" }));
+  });
+  it("l can make, demote and remove officers", async () => {
+    await assertSucceeds(updateDoc(doc(as("l"), "users/m"), { officer: true, role: "Drum Major" }));
+    await assertSucceeds(updateDoc(doc(as("l"), "users/m"), { officer: false, role: "Member" }));
+    await assertSucceeds(updateDoc(doc(as("l"), "users/o"), { status: "removed", officer: false, role: "Member" }));
+  });
+  it("l can approve and remove plain members", async () => {
+    await assertSucceeds(updateDoc(doc(as("l"), "users/p"), { status: "approved" }));
+    await assertSucceeds(updateDoc(doc(as("l"), "users/m2"), { status: "removed", officer: false, role: "Member" }));
+  });
+  it("l cannot demote, remove or re-role self", async () => {
+    await assertFails(updateDoc(doc(as("l"), "users/l"), { officer: false }));
+    await assertFails(updateDoc(doc(as("l"), "users/l"), { status: "removed" }));
+    await assertFails(updateDoc(doc(as("l"), "users/l"), { leader: false }));
+  });
+  it("nobody changes a band leader or the leader flag from the app", async () => {
+    await env.withSecurityRulesDisabled((ctx) => setDoc(doc(ctx.firestore(), "users/l2"), user("l2", { officer: true, leader: true, role: "Band leader" })));
+    await assertFails(updateDoc(doc(as("l"), "users/l2"), { officer: false, role: "Member" }));
+    await assertFails(updateDoc(doc(as("o"), "users/l"), { status: "removed", officer: false, role: "Member" }));
+    await assertFails(updateDoc(doc(as("l"), "users/m"), { leader: true }));
+  });
+  it("a removed band leader loses leader rights", async () => {
+    await env.withSecurityRulesDisabled((ctx) => updateDoc(doc(ctx.firestore(), "users/l"), { status: "removed" }));
+    await assertFails(updateDoc(doc(as("l"), "users/m"), { officer: true, role: "Drum Major" }));
   });
   it("o can edit own profile fields", async () => {
     await assertSucceeds(updateDoc(doc(as("o"), "users/o"), { name: "O2", section: "Tenor", phone: "1", uniformSize: "L" }));

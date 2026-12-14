@@ -39,7 +39,9 @@ class CorpsTest {
         assertNull(UserDoc.from("u", mapOf("name" to "A")))
         val u = UserDoc.from("u", mapOf("status" to "approved"))!!
         assertFalse(u.officer)
+        assertFalse(u.leader)
         assertEquals("u", u.uid)
+        assertTrue(UserDoc.from("u", mapOf("status" to "approved", "officer" to true, "leader" to true))!!.leader)
     }
 
     @Test fun createdAtVariants() {

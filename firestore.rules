@@ -9,6 +9,8 @@ service cloud.firestore {
       return signedIn() && exists(myDoc()) && get(myDoc()).data.status == "approved";
     }
     function isOfficer() { return isApproved() && get(myDoc()).data.officer == true; }
+    // The band leader is an officer with leader == true, set only in the Firebase console.
+    function isLeader() { return isOfficer() && get(myDoc()).data.get('leader', false) == true; }
     function changedOnly(keys) {
       return request.resource.data.diff(resource.data).affectedKeys().hasOnly(keys);
     }
@@ -27,10 +29,14 @@ service cloud.firestore {
         // Officers approve by the email on this doc, so it must be the signed-in account's.
         && request.resource.data.email == request.auth.token.email;
       // Officers can't change their own status, officer flag or role (no self-removal or self-demotion).
+      // Officers manage plain members; only the band leader makes, demotes, re-roles or removes officers.
+      // Nobody changes a band leader or the leader flag from the app (console only).
       allow update: if (isOwn(uid) && changedOnly(['name', 'section', 'phone', 'uniformSize']))
         || (isOfficer() && uid != request.auth.uid && changedOnly(['status', 'officer', 'role'])
             && request.resource.data.status in ["pending", "approved", "removed"]
-            && request.resource.data.officer is bool);
+            && request.resource.data.officer is bool
+            && resource.data.get('leader', false) != true
+            && (isLeader() || (resource.data.get('officer', false) == false && request.resource.data.officer == false)));
       // No delete: removal is status "removed".
     }
 

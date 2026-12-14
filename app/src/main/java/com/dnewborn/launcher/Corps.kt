@@ -24,6 +24,8 @@ private fun Map<String, Any?>.isoDate(k: String): LocalDate? =
 data class UserDoc(
     val uid: String, val name: String, val email: String, val section: String, val role: String,
     val officer: Boolean, val status: String, val phone: String, val since: String, val uniformSize: String,
+    /** Band leader: the only one who makes, demotes or removes officers. Set in the Firebase console. */
+    val leader: Boolean = false,
 ) {
     companion object {
         fun from(id: String, m: Map<String, Any?>): UserDoc? {
@@ -31,6 +33,7 @@ data class UserDoc(
             return UserDoc(
                 id, m.str("name"), m.str("email"), m.str("section"), m.str("role"),
                 m["officer"] as? Boolean ?: false, status, m.str("phone"), m.str("since"), m.str("uniformSize"),
+                m["leader"] as? Boolean ?: false,
             )
         }
     }

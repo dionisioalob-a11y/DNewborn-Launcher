@@ -119,12 +119,14 @@ fun MembersScreen(repo: CorpsRepository, onBack: () -> Unit) {
                         BigButton("Call", { contactMember(context, m.name, m.phone, text = false) }, Modifier.weight(1f))
                         BigButton("Message", { contactMember(context, m.name, m.phone, text = true) }, Modifier.weight(1f), filled = false)
                     }
-                    // Rules forbid officers changing their own status, officer flag or role, so no buttons on their own card.
-                    if (officer && m.uid != repo.uid) {
+                    // Same limits as firestore.rules: nobody manages themselves or a band leader here;
+                    // officers manage plain members; only the band leader makes, demotes or removes officers.
+                    val iLead = me?.leader == true
+                    if (officer && m.uid != repo.uid && !m.leader && (iLead || !m.officer)) {
                         var role by remember(m.uid, m.officer) { mutableStateOf(if (m.officer) "Member" else "Section leader") }
-                        FormField(if (m.officer) "Role after removing officer" else "Officer role", role, { role = it }, "e.g. Section leader")
+                        if (iLead) FormField(if (m.officer) "Role after removing officer" else "Officer role", role, { role = it }, "e.g. Section leader")
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            BigButton(
+                            if (iLead) BigButton(
                                 if (m.officer) "Remove officer" else "Make officer",
                                 { repo.launch { setOfficer(m.uid, !m.officer, role.trim()) } },
                                 Modifier.weight(1f), filled = false, enabled = role.isNotBlank(),

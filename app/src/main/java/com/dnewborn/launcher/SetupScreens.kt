@@ -234,6 +234,7 @@ private fun Onboarding(state: LauncherState, repo: CorpsRepository, startStep: I
                         } else {
                             Text("Sign in with your Google account. An officer approves you before you see practice and gigs.", color = Light, fontSize = 15.sp, lineHeight = 22.sp)
                             if (BuildConfig.DEBUG) {
+                                OutlineButton("Sign in as test band leader") { signIn { signInTestUser("leader@test.dnb") } }
                                 OutlineButton("Sign in as test officer") { signIn { signInTestUser("officer@test.dnb") } }
                                 OutlineButton("Sign in as test member") { signIn { signInTestUser("member@test.dnb") } }
                             } else {

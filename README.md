@@ -49,7 +49,7 @@ Everything here fits Firebase's free Spark plan. Nothing needs the paid Blaze pl
    ```
    Replace `<your-project-id>` with the Project ID from step 1. (Without `--project` the command uses `demo-dnewborn` from `.firebaserc`, which is the local test project. You can instead put your Project ID in `.firebaserc` once.) Deploy again the same way whenever `firestore.rules` changes.
 5. Project settings › Your apps › **google-services.json** › download it, and put it at `app/google-services.json` (inside the `app` folder, next to `build.gradle.kts`). The release build needs it; it is git-ignored.
-6. Build the APK (next section), install it on your own phone and sign in with Google. You'll see "Waiting for an officer to approve you". In the console, open **Firestore Database › users ›** your document (the one with your email) and set `status` to `approved` and `officer` to `true` (a boolean). Your launcher updates within seconds: you are now the first officer. From then on, officers approve new members and promote other officers in the app, on the **Members** screen.
+6. Build the APK (next section), install it on your own phone and sign in with Google. You'll see "Waiting for an officer to approve you". In the console, open **Firestore Database › users ›** your document (the one with your email) and set `status` to `approved`, `officer` to `true` and add a field `leader` set to `true` (both booleans). You can also set `role` to `Band leader`. Your launcher updates within seconds: you are now the band leader. From then on, officers approve and remove members in the app, on the **Members** screen, and only the band leader makes, demotes or removes officers. The band leader can't be changed in the app: to hand over, set `leader` to `true` on the new band leader's document and to `false` on your own, in the console.
 
 ## Build the members' APK
 
@@ -81,22 +81,22 @@ Debug builds (`./gradlew assembleDebug`, or Run in Android Studio) never touch t
    npm run emulators
    ```
    Firestore runs on port 8080, Auth on 9099, and the Emulator UI at http://localhost:4000, where you can see and edit the data.
-2. Install the debug build on an Android emulator. In the welcome flow's **JOIN THE CORPS** step, debug builds show **Sign in as test officer** (`officer@test.dnb`) and **Sign in as test member** (`member@test.dnb`) instead of Google sign-in. Both use the password `test1234` and are created on first use.
-3. After signing in once as the test officer, make that account an approved officer:
+2. Install the debug build on an Android emulator. In the welcome flow's **JOIN THE CORPS** step, debug builds show **Sign in as test band leader** (`leader@test.dnb`), **Sign in as test officer** (`officer@test.dnb`) and **Sign in as test member** (`member@test.dnb`) instead of Google sign-in. All use the password `test1234` and are created on first use.
+3. After signing in once as the test band leader and once as the test officer, make them approved officers (the first one also the band leader):
    ```
    cd firestore-tests
    npm run seed
    ```
-   (Same as `node seed.js`.) The test officer can then approve the test member on the Members screen. Sign out in launcher settings to switch accounts.
+   (Same as `node seed.js`; an account not signed in yet is skipped.) Either one can then approve the test member on the Members screen; only the test band leader can make them an officer. Sign out in launcher settings to switch accounts.
 4. Security rules tests: stop `npm run emulators` first (the tests start their own Firestore emulator on port 8080), then run `npm test` in `firestore-tests`.
 5. Unit tests: `./gradlew testDebugUnitTest`.
 
 ## What's in it
 - **Home screen**: live clock and date, the next-practice widget with RSVP, next gig and roster widgets, corps apps, Corps folder, dock (Phone, Messages, Camera, Browser), the notifications bell (news, practices and gigs posted since you last opened it) and launcher settings. The settings cover corps colors, icon shape, 4 or 5 columns, dark widgets, officer tools (officers only), sign out and the default home app.
 - **App drawer**: the corps apps plus every app installed on the phone, with search. Tap an app to open it.
-- **Online corps screens** (approved members only): Members (with approvals, promote and remove for officers), Practice, Gigs & parades, Booking (members send requests; officers accept or decline), News and Calendar. Officers post, edit and delete practices, gigs and news on the Post screen. RSVPs and booking requests reach the officers. Firestore keeps a copy on the phone, so these screens still show the last data offline, and changes sync when the phone is back online.
+- **Online corps screens** (approved members only): Members (officers approve and remove members; the band leader also makes, demotes and removes officers), Practice, Gigs & parades, Booking (members send requests; officers accept or decline), News and Calendar. Officers post, edit and delete practices, gigs and news on the Post screen. RSVPs and booking requests reach the officers. Firestore keeps a copy on the phone, so these screens still show the last data offline, and changes sync when the phone is back online.
 - **Open to everyone** (no sign-in needed, nothing online): Music, Drill, Check-in, Metronome (with beeps), Trips and the Welcome flow.
-- **Who sees what** is enforced by the rules in `firestore.rules`: only approved members read corps data; only officers post, approve, promote, remove, accept or decline.
+- **Who sees what** is enforced by the rules in `firestore.rules`: only approved members read corps data; only officers post, approve, remove members, accept or decline; only the band leader makes, demotes or removes officers.
 
 ## Placeholders and next steps
 - Text in `[brackets]` marks a placeholder for your real details: the music list in `Data.kt`, drill sets in `ToolScreens.kt`, and the Trips screen (times, seat, bus).
