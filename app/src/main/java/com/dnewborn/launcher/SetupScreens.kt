@@ -17,7 +17,6 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
@@ -306,6 +305,3 @@ private fun OutlineButton(label: String, onClick: () -> Unit) {
         contentAlignment = Alignment.Center,
     ) { Text(label, color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold) }
 }
-
-@Suppress("unused")
-private val keep = Modifier.heightIn(min = 0.dp)

@@ -165,7 +165,8 @@ fun HomeScreen(
     LaunchedEffect(homePresses) { overlay = null }
     var now by remember { mutableStateOf(LocalDateTime.now()) }
     LaunchedEffect(Unit) {
-        while (true) { now = LocalDateTime.now(); delay(1000) }
+        // The clock shows minutes only: wake at each full minute, not every second.
+        while (true) { now = LocalDateTime.now(); delay(60_000 - System.currentTimeMillis() % 60_000) }
     }
     val today = now.toLocalDate()
     val practice = nextPractice(repo.practices, today)

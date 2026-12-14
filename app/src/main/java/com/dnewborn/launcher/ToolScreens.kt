@@ -271,6 +271,8 @@ fun MetronomeScreen(onBack: () -> Unit) {
             tone.startTone(if (beat == 0) ToneGenerator.TONE_PROP_BEEP2 else ToneGenerator.TONE_PROP_BEEP, 40)
             // Schedule from the clock, not from now: a late beat must not push every later beat back.
             next += period
+            // After a stall, restart the schedule instead of playing every missed beat at once.
+            if (next < System.nanoTime()) next = System.nanoTime()
             delay((next - System.nanoTime()) / 1_000_000)
         }
     }
