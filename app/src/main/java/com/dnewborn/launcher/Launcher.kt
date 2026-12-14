@@ -56,7 +56,9 @@ import androidx.compose.material.icons.filled.Timer
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
+import androidx.activity.compose.BackHandler
 import androidx.compose.runtime.Composable
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
@@ -81,7 +83,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.delay
-import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
 import java.util.Locale
@@ -163,11 +164,14 @@ fun HomeScreen(
     }
     var overlay by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(homePresses) { overlay = null }
+    BackHandler(enabled = overlay != null) { overlay = null }
     var now by remember { mutableStateOf(LocalDateTime.now()) }
     LaunchedEffect(Unit) {
         // The clock shows minutes only: wake at each full minute, not every second.
         while (true) { now = LocalDateTime.now(); delay(60_000 - System.currentTimeMillis() % 60_000) }
     }
+    // delay() doesn't count time asleep, so also refresh when the home screen comes back after the phone wakes.
+    LifecycleResumeEffect(Unit) { now = LocalDateTime.now(); onPauseOrDispose {} }
     val today = now.toLocalDate()
     val practice = nextPractice(repo.practices, today)
     val inCorps = gate == Gate.Member || gate == Gate.Officer
@@ -309,7 +313,7 @@ fun HomeScreen(
                     verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
                     Icon(Icons.Filled.Search, null, tint = t.muted, modifier = Modifier.size(18.dp))
-                    Text("Search apps, members, gigs", color = t.muted, fontSize = 14.sp)
+                    Text("Search apps",color = t.muted, fontSize = 14.sp)
                 }
                 Row(Modifier.fillMaxWidth()) {
                     DOCK_APPS.forEach { d ->
@@ -605,6 +609,3 @@ fun ThemedOption(label: String, selected: Boolean, t: LTheme, modifier: Modifier
         contentAlignment = Alignment.Center,
     ) { Text(label, color = if (selected) t.onStrong else t.text, fontSize = 14.sp, fontWeight = FontWeight.SemiBold) }
 }
-
-@Suppress("unused")
-private val keepDate: LocalDate? = null

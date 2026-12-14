@@ -31,6 +31,7 @@ import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
+import androidx.activity.compose.BackHandler
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
@@ -101,6 +102,10 @@ fun MembersScreen(repo: CorpsRepository, onBack: () -> Unit) {
     val removed = if (officer) repo.users.filter { it.status == "removed" } else emptyList()
     val selected = repo.users.find { it.uid == selectedUid }
     val me = repo.me
+    // Back closes the open sheet or dialog before it leaves the screen.
+    BackHandler(enabled = selected != null || editing || confirmRemove != null) {
+        if (confirmRemove != null) confirmRemove = null else { selectedUid = null; editing = false }
+    }
 
     AppScreen("Members", "${list.size} shown · $total on the roster", onBack, overlay = {
         selected?.let { m ->
@@ -346,6 +351,7 @@ fun GigsScreen(repo: CorpsRepository, onBack: () -> Unit, onEdit: (PostEdit) -> 
     val list = if (tab == "Upcoming") upcoming else past
 
     val sel = repo.gigs.find { it.id == openId }
+    BackHandler(enabled = sel != null) { openId = null }
     if (sel != null) {
         val path = "gigs/${sel.id}"
         GigDetail(sel, sel.date >= today, repo.rsvps[path]?.get(repo.uid), { repo.launch { rsvp(path, it) } }) { openId = null }
