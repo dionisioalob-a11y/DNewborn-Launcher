@@ -92,7 +92,8 @@ Debug builds (`./gradlew assembleDebug`, or Run in Android Studio) never touch t
 5. Unit tests: `./gradlew testDebugUnitTest`.
 
 ## What's in it
-- **Home screen**: live clock and date, the next-practice widget with RSVP, next gig and roster widgets, corps apps, Corps folder, dock (Phone, Messages, Camera, Browser), the notifications bell (news, practices and gigs posted since you last opened it) and launcher settings. The settings cover corps colors, icon shape, 4 or 5 columns, dark widgets, officer tools (officers only), sign out and the default home app.
+- **Home screen**: live clock and date, the next-practice widget with RSVP, next gig and roster widgets, corps apps, Corps folder, dock (Phone, Messages, Camera, Browser), the notifications bell (news, practices and gigs posted since you last opened it) and launcher settings.
+- **New-post notifications** (approved members): the phone checks for new news, practices and gigs about every 15 minutes in the background and shows a notification; Android may check less often to save battery. There is no server, so this stays on the free plan: each check reads one small record (`meta/lastPost`, which every post updates) and fetches the posts only when it changed. Your own posts and anything already seen in the bell aren't announced. Android 13+ asks once for permission; after that, members turn it on or off in the phone's app settings. Only posts made with version 1.0.9 or newer update `meta/lastPost`, so officers should update first. The settings cover corps colors, icon shape, 4 or 5 columns, dark widgets, officer tools (officers only), sign out and the default home app.
 - **App drawer**: the corps apps plus every app installed on the phone, with search. Tap an app to open it.
 - **Online corps screens** (approved members only): Members (officers approve and remove members; the band leader also makes, demotes and removes officers), Practice, Gigs & parades, Booking (members send requests; officers accept or decline), News and Calendar. Officers post, edit and delete practices, gigs and news on the Post screen. RSVPs and booking requests reach the officers. Firestore keeps a copy on the phone, so these screens still show the last data offline, and changes sync when the phone is back online.
 - **Open to everyone** (no sign-in needed, nothing online): Music, Drill, Check-in, Metronome (with beeps), Trips and the Welcome flow.
@@ -102,7 +103,7 @@ Debug builds (`./gradlew assembleDebug`, or Run in Android Studio) never touch t
 - Text in `[brackets]` marks a placeholder for your real details: the music list in `Data.kt`, drill sets in `ToolScreens.kt`, and the Trips screen (times, seat, bus).
 - Check-in is a demo: the code, "Simulate officer scan" and the streak and attendance numbers are not real yet.
 - The launcher settings (colors, icon shape, columns, dark widgets) are saved on the phone only.
-- Possible next steps: push notifications (Firebase Cloud Messaging) for new posts, real check-in attendance, and Music, Drill and Trips content posted by officers.
+- Possible next steps: instant notifications (needs Cloud Functions, so the paid Blaze plan), real check-in attendance, and Music, Drill and Trips content posted by officers.
 
 ## Main files
 - `MainActivity.kt`: navigation, sign-in gate, installed-apps list, opening apps
@@ -112,6 +113,7 @@ Debug builds (`./gradlew assembleDebug`, or Run in Android Studio) never touch t
 - `SetupScreens.kt`: officer Post screen and Welcome / join
 - `CorpsRepository.kt`: Firestore and Firebase Auth (all reads and writes of corps data)
 - `Corps.kt`: corps data types and helpers (dates, sorting, the bell)
+- `Notifications.kt`: the background new-post check and its notification
 - `SignIn.kt`: Google sign-in (and the debug-only test sign-in)
 - `Data.kt`: sections, music list, color presets, saved settings
 - `Common.kt`: colors, racing type, checkered pattern and shared pieces

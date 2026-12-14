@@ -1,17 +1,22 @@
 package com.dnewborn.launcher
 
+import android.Manifest
 import android.content.ActivityNotFoundException
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.content.pm.PackageManager
 import android.net.Uri
+import android.os.Build
 import android.os.Bundle
 import android.provider.MediaStore
 import android.provider.Settings
 import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.material3.ColorScheme
@@ -54,6 +59,7 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         val state = LauncherState(applicationContext)
         repo = CorpsRepository(applicationContext)
+        scheduleNewPostChecks(applicationContext)
         setContent { LauncherApp(state, repo) }
     }
 
@@ -150,6 +156,18 @@ private fun LauncherRoutes(state: LauncherState, repo: CorpsRepository) {
         if (repo.gate == Gate.Joining && repo.ready) {
             val (name, email) = myNameAndEmail()
             repo.ensureMyDoc(name, email) { state.section }
+        }
+    }
+    // Approved members are asked once to allow new-post notifications (Android 13+ needs the permission at runtime).
+    val askNotify = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {}
+    LaunchedEffect(repo.gate, state.onboarded) {
+        val inCorps = repo.gate == Gate.Member || repo.gate == Gate.Officer
+        if (Build.VERSION.SDK_INT >= 33 && state.onboarded && inCorps &&
+            ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED &&
+            !state.askedNotify
+        ) {
+            state.markAskedNotify()
+            askNotify.launch(Manifest.permission.POST_NOTIFICATIONS)
         }
     }
     val scope = rememberCoroutineScope()

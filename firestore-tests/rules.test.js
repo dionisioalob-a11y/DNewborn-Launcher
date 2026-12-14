@@ -216,6 +216,29 @@ describe("rsvps", () => {
   }
 });
 
+describe("meta/lastPost (new-post check)", () => {
+  it("o can post news and bump meta/lastPost in one batch", async () => {
+    const db = as("o");
+    const b = writeBatch(db);
+    b.set(doc(collection(db, "news")), { title: "New", body: "x", pinned: false, createdBy: "o", createdAt: 3 });
+    b.set(doc(db, "meta/lastPost"), { at: 3, kind: "news" });
+    await assertSucceeds(b.commit());
+  });
+  it("m can read meta/lastPost but not write it", async () => {
+    await env.withSecurityRulesDisabled((ctx) => setDoc(doc(ctx.firestore(), "meta/lastPost"), { at: 1, kind: "news" }));
+    await assertSucceeds(getDoc(doc(as("m"), "meta/lastPost")));
+    await assertFails(setDoc(doc(as("m"), "meta/lastPost"), { at: 9, kind: "news" }));
+  });
+  for (const who of ["p", "r"]) {
+    it(`${who} cannot read meta/lastPost`, async () => {
+      await assertFails(getDoc(doc(as(who), "meta/lastPost")));
+    });
+  }
+  it("m can query news created after a time", async () => {
+    await assertSucceeds(getDocs(query(collection(as("m"), "news"), where("createdAt", ">", 0))));
+  });
+});
+
 describe("bookings", () => {
   it("m can create a Pending booking as self", async () => {
     await assertSucceeds(addDoc(collection(as("m"), "bookings"), booking()));

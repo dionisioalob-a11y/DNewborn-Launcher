@@ -190,6 +190,11 @@ fun calendarEntries(practices: List<PracticeDoc>, gigs: List<GigDoc>): Map<Local
 /** A bell-panel line; [screen] is "news", "practice" or "gigs". */
 data class BellItem(val title: String, val sub: String, val screen: String, val atMillis: Long)
 
+/** Notification title and text for [items] (newest first, not empty): the item itself, or a count and the titles. */
+fun notificationText(items: List<BellItem>): Pair<String, String> =
+    if (items.size == 1) items[0].title to items[0].sub
+    else "${items.size} new posts" to items.joinToString(" · ") { it.title }
+
 /** Everything created after [lastSeenMillis], newest first. Its size equals [newSince]. */
 fun bellItems(news: List<NewsDoc>, practices: List<PracticeDoc>, gigs: List<GigDoc>, lastSeenMillis: Long): List<BellItem> =
     (news.map { BellItem("News: ${it.title}", it.authorName, "news", it.createdAtMillis) } +

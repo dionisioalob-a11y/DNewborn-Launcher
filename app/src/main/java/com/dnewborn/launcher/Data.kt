@@ -71,5 +71,9 @@ class LauncherState(context: Context) {
     var lastSeenMillis by mutableStateOf(prefs.getLong("lastSeen", 0L))
         private set
     fun markSeen(now: Long) { lastSeenMillis = now; prefs.edit().putLong("lastSeen", now).apply() }
+    /** The notification permission is asked once; after that, members turn it on in the phone's settings. */
+    var askedNotify by mutableStateOf(prefs.getBoolean("askedNotify", false))
+        private set
+    fun markAskedNotify() { askedNotify = true; prefs.edit().putBoolean("askedNotify", true).apply() }
     fun finishOnboarding() { onboarded = true; prefs.edit().putBoolean("onboarded", true).apply() }
 }

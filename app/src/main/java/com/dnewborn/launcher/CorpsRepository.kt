@@ -25,6 +25,17 @@ import java.util.concurrent.atomic.AtomicBoolean
 // useEmulator may run only once per process, before any other call, even if the Activity is recreated.
 private val emulatorWired = AtomicBoolean(false)
 
+/** Auth and Firestore, wired to the local emulators in debug builds. Throws if Firebase is unavailable. */
+fun firebaseInstances(): Pair<FirebaseAuth, FirebaseFirestore> {
+    val a = FirebaseAuth.getInstance()
+    val d = FirebaseFirestore.getInstance()
+    if (BuildConfig.DEBUG && emulatorWired.compareAndSet(false, true)) {
+        d.useEmulator("10.0.2.2", 8080)
+        a.useEmulator("10.0.2.2", 9099)
+    }
+    return a to d
+}
+
 /**
  * Firestore + Auth for the corps screens. All state is Compose state, updated on the main thread by
  * snapshot listeners. Nothing here throws: failures land in [lastError] so the launcher never crashes.
@@ -60,12 +71,8 @@ class CorpsRepository(context: Context) {
         var a: FirebaseAuth? = null
         var d: FirebaseFirestore? = null
         try {
-            a = FirebaseAuth.getInstance()
-            d = FirebaseFirestore.getInstance()
-            if (BuildConfig.DEBUG && emulatorWired.compareAndSet(false, true)) {
-                d.useEmulator("10.0.2.2", 8080)
-                a.useEmulator("10.0.2.2", 9099)
-            }
+            val (fa, fd) = firebaseInstances()
+            a = fa; d = fd
         } catch (e: Exception) {
             Log.e("CorpsRepository", "Firebase unavailable", e)
             lastError = e.message ?: e.toString()
@@ -213,7 +220,11 @@ class CorpsRepository(context: Context) {
     suspend fun post(kind: String, fields: Map<String, Any>) = write { d, u ->
         val extra = mutableMapOf<String, Any>("createdBy" to u, "createdAt" to FieldValue.serverTimestamp())
         if (kind == "news") { extra["authorUid"] = u; extra["authorName"] = me?.name ?: "" }
-        d.collection(kind).add(fields + extra).await()
+        // Same batch, same server time: phones' background checks read meta/lastPost and fetch posts only when it moved.
+        val batch = d.batch()
+        batch.set(d.collection(kind).document(), fields + extra)
+        batch.set(d.document("meta/lastPost"), mapOf("at" to FieldValue.serverTimestamp(), "kind" to kind))
+        batch.commit().await()
     }
 
     suspend fun update(path: String, fields: Map<String, Any>) = write { d, _ ->

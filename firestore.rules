@@ -69,6 +69,13 @@ service cloud.firestore {
       allow read: if isApproved();
     }
 
+    // Officers' posts bump this in the same batch; each phone's background check reads only it (1 read)
+    // and queries the posts only when it changed.
+    match /meta/lastPost {
+      allow read: if isApproved();
+      allow write: if isOfficer();
+    }
+
     match /news/{id} {
       allow read: if isApproved();
       allow write: if isOfficer();

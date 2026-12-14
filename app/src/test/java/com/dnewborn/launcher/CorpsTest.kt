@@ -196,4 +196,11 @@ class CorpsTest {
         assertEquals("New gig: Sinulog", items[0].title)
         assertEquals(newSince(n, p.map { it to it.createdAtMillis }, g.map { it to it.createdAtMillis }, 5L), items.size)
     }
+
+    @Test fun notificationTextOneOrMany() {
+        val a = BellItem("News: Pads", "Kim", "news", 10L)
+        val b = BellItem("New gig: Sinulog", "Sat, Jan 17", "gigs", 9L)
+        assertEquals("News: Pads" to "Kim", notificationText(listOf(a)))
+        assertEquals("2 new posts" to "News: Pads · New gig: Sinulog", notificationText(listOf(a, b)))
+    }
 }
