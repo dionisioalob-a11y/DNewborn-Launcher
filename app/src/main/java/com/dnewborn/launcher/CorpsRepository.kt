@@ -55,6 +55,9 @@ class CorpsRepository(context: Context) {
     /** "practices/{id}" or "gigs/{id}" -> uid -> going. */
     var rsvps by mutableStateOf<Map<String, Map<String, Boolean>>>(emptyMap()); private set
 
+    /** My own attendance: "practices/{id}" or "gigs/{id}" -> "here", "late" or "absent". */
+    var myMarks by mutableStateOf<Map<String, String>>(emptyMap()); private set
+
     /** Last listener or write failure; screens may show it as a Toast and reset it to null. */
     var lastError by mutableStateOf<String?>(null)
 
@@ -135,7 +138,7 @@ class CorpsRepository(context: Context) {
         val u = uid
         if (d == null || u == null || (g != Gate.Member && g != Gate.Officer)) {
             users = emptyList(); practices = emptyList(); gigs = emptyList()
-            news = emptyList(); bookings = emptyList(); rsvps = emptyMap()
+            news = emptyList(); bookings = emptyList(); rsvps = emptyMap(); myMarks = emptyMap()
             return
         }
         val officer = g == Gate.Officer
@@ -156,12 +159,28 @@ class CorpsRepository(context: Context) {
                         .groupBy({ it.first }, { it.second to it.third })
                         .mapValues { it.value.toMap() }
                 },
+                // Needs the collection-group index on attendance.uid in firestore.indexes.json.
+                listen(d.collectionGroup("attendance").whereEqualTo("uid", u)) { s ->
+                    myMarks = s.documents.mapNotNull { doc -> doc.reference.parent.parent?.path?.let { it to (doc.getString("status") ?: "") } }.toMap()
+                },
             )
         } catch (e: Exception) { fail(e) }
     }
 
-    private fun listen(q: Query, onData: (QuerySnapshot) -> Unit): ListenerRegistration =
-        q.addSnapshotListener { s, e ->
+    /**
+     * Officers: everyone's marks (uid -> status) for one event, until the registration is removed.
+     * The second value is false while the marks may be out of date (offline or still loading).
+     */
+    fun watchMarks(itemPath: String, onData: (Map<String, String>, Boolean) -> Unit): ListenerRegistration? = try {
+        db?.let { d ->
+            listen(d.collection("$itemPath/attendance"), MetadataChanges.INCLUDE) { s ->
+                onData(s.documents.associate { it.id to (it.getString("status") ?: "") }, !s.metadata.isFromCache)
+            }
+        }
+    } catch (e: Exception) { fail(e); null }
+
+    private fun listen(q: Query, changes: MetadataChanges = MetadataChanges.EXCLUDE, onData: (QuerySnapshot) -> Unit): ListenerRegistration =
+        q.addSnapshotListener(changes) { s, e ->
             // PERMISSION_DENIED is expected while the gate changes under a live listener; no Toast for it.
             if (e != null) {
                 if (e.code == FirebaseFirestoreException.Code.PERMISSION_DENIED) Log.i("CorpsRepository", "listener denied", e) else fail(e)
@@ -231,13 +250,13 @@ class CorpsRepository(context: Context) {
         d.document(path).update(fields).await()
     }
 
-    /** Deletes an item and its rsvps together, so the rsvps listener never keeps reading orphans. */
+    /** Deletes an item with its rsvps and attendance, so the listeners never keep reading orphans. */
     suspend fun delete(path: String) = write { d, _ ->
         val ref = d.document(path)
-        val rsvps = ref.collection("rsvps").get().await()
-        // shortcut: one batch holds 500 writes (499 rsvps), far above a corps roster; chunk it if the roster ever nears that.
+        val children = listOf("rsvps", "attendance").flatMap { ref.collection(it).get().await().documents }
+        // shortcut: one batch holds 500 writes (an rsvp and a mark each for 249 members); chunk it if the roster ever nears that.
         val batch = d.batch()
-        rsvps.documents.forEach { batch.delete(it.reference) }
+        children.forEach { batch.delete(it.reference) }
         batch.delete(ref)
         batch.commit().await()
     }
@@ -247,6 +266,17 @@ class CorpsRepository(context: Context) {
         d.document("$itemPath/rsvps/$u").set(
             mapOf("going" to going, "name" to (me?.name ?: ""), "updatedAt" to FieldValue.serverTimestamp())
         ).await()
+    }
+
+    /** Marks [uids] with [status] ("here", "late", "absent") for [itemPath]; null clears the mark. */
+    suspend fun mark(itemPath: String, uids: List<String>, status: String?) = write { d, u ->
+        val batch = d.batch()
+        uids.forEach {
+            val ref = d.document("$itemPath/attendance/$it")
+            if (status == null) batch.delete(ref)
+            else batch.set(ref, mapOf("uid" to it, "status" to status, "markedBy" to u, "markedAt" to FieldValue.serverTimestamp()))
+        }
+        batch.commit().await()
     }
 
     suspend fun sendBooking(event: String, date: String, place: String, who: String, notes: String) = write { d, u ->

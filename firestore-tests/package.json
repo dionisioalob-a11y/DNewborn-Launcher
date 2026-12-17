@@ -6,7 +6,7 @@
     "test": "firebase emulators:exec --config ../firebase.json --project demo-dnewborn --only firestore \"mocha --timeout 10000 rules.test.js\"",
     "emulators": "firebase emulators:start --config ../firebase.json --project demo-dnewborn --only firestore,auth,ui",
     "seed": "node seed.js",
-    "deploy:rules": "firebase deploy --config ../firebase.json --only firestore:rules"
+    "deploy:rules": "firebase deploy --config ../firebase.json --only firestore"
   },
   "devDependencies": {
     "@firebase/rules-unit-testing": "^4.0.1",

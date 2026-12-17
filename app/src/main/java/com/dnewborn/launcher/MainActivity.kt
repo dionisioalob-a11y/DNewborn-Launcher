@@ -190,7 +190,7 @@ private fun LauncherRoutes(state: LauncherState, repo: CorpsRepository) {
     }
 
     val gate = repo.gate
-    val corpsScreens = setOf("members", "practice", "gigs", "booking", "news", "calendar", "admin")
+    val corpsScreens = setOf("members", "practice", "gigs", "booking", "news", "calendar", "checkin", "admin")
     val allowed = if (screen == "admin") gate == Gate.Officer else gate == Gate.Member || gate == Gate.Officer
     if (screen in corpsScreens && !allowed) {
         CorpsGateScreen(repo, home)
@@ -204,7 +204,7 @@ private fun LauncherRoutes(state: LauncherState, repo: CorpsRepository) {
         "booking" -> BookingScreen(repo, home)
         "music" -> MusicScreen(state, home)
         "drill" -> DrillScreen(home)
-        "checkin" -> CheckInScreen(home)
+        "checkin" -> CheckInScreen(repo, home)
         "metronome" -> MetronomeScreen(home)
         "news" -> NewsScreen(repo, home, onEdit = edit)
         "trips" -> TripsScreen(home)

@@ -184,6 +184,22 @@ class CorpsTest {
         assertEquals(listOf(CalEntry("Extra", "", "practice")), m[d2])
     }
 
+    @Test fun checkInEventsTodayAndPastNewestFirst() {
+        val e = checkInEvents(listOf(pr("2026-12-10"), pr("2026-12-18")), listOf(gig("2026-12-17")), LocalDate.of(2026, 12, 17))
+        assertEquals(listOf("gigs/g2026-12-17", "practices/p2026-12-10"), e.map { it.path })
+    }
+
+    @Test fun attendanceStatsPerMember() {
+        val days = listOf("2026-12-17", "2026-12-12", "2026-12-05", "2026-11-28", "2025-12-20")
+        val events = checkInEvents(days.map { pr(it) }, emptyList(), LocalDate.of(2026, 12, 17))
+        fun p(d: String) = "practices/p$d"
+        assertEquals(AttendanceStats(0, null, 0), attendanceStats(events, emptyMap(), 2026))
+        // Unmarked Dec 12 neither breaks the streak nor counts in the percentage; last year's late isn't counted.
+        val marks = mapOf(p(days[0]) to "late", p(days[2]) to "here", p(days[3]) to "absent", p(days[4]) to "late", "practices/deleted" to "late")
+        assertEquals(AttendanceStats(2, 66, 1), attendanceStats(events, marks, 2026))
+        assertEquals(0, attendanceStats(events, mapOf(p(days[0]) to "absent", p(days[1]) to "here"), 2026).streak)
+    }
+
     @Test fun bellItemsNewestFirst() {
         val n = listOf(news("a", false, 10).copy(title = "Pads", authorName = "Kim"), news("b", false, 3))
         val p = listOf(PracticeDoc("p", "Weekly practice", LocalDate.of(2027, 1, 9), "", "", "", createdAtMillis = 6L))

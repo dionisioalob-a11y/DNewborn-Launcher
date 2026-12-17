@@ -216,6 +216,45 @@ describe("rsvps", () => {
   }
 });
 
+describe("attendance", () => {
+  const mark = (uid, extra) => ({ uid, status: "here", markedBy: "o", markedAt: 2, ...extra });
+  const items = ["practices/pr1", "gigs/g1"];
+  beforeEach(() => env.withSecurityRulesDisabled(async (ctx) => {
+    await setDoc(doc(ctx.firestore(), "practices/pr1/attendance/m"), mark("m"));
+    await setDoc(doc(ctx.firestore(), "practices/pr1/attendance/m2"), mark("m2", { status: "absent" }));
+  }));
+  it("o can mark, change and clear attendance, also in one batch", async () => {
+    for (const item of items) {
+      const db = as("o"), b = writeBatch(db);
+      for (const u of ["m", "m2", "o"]) b.set(doc(db, `${item}/attendance/${u}`), mark(u, { status: "absent" }));
+      await assertSucceeds(b.commit());
+      await assertSucceeds(setDoc(doc(as("o"), `${item}/attendance/m`), mark("m", { status: "late" })));
+      await assertSucceeds(deleteDoc(doc(as("o"), `${item}/attendance/m`)));
+    }
+  });
+  it("o cannot write an invalid mark", async () => {
+    for (const bad of [{ status: "x" }, { uid: "m2" }, { markedBy: "l" }, { note: "x" }])
+      await assertFails(setDoc(doc(as("o"), "practices/pr1/attendance/m"), mark("m", bad)));
+  });
+  for (const who of ["m", "p", "r"]) it(`${who} cannot mark or clear attendance`, async () => {
+    for (const item of items) await assertFails(setDoc(doc(as(who), `${item}/attendance/${who}`), mark(who, { markedBy: who })));
+    await assertFails(updateDoc(doc(as(who), "practices/pr1/attendance/m"), { status: "late", markedBy: who }));
+    await assertFails(deleteDoc(doc(as(who), "practices/pr1/attendance/m")));
+  });
+  it("o can read everyone's marks for an event", async () => {
+    await assertSucceeds(getDocs(collection(as("o"), "practices/pr1/attendance")));
+  });
+  it("m can read only own marks", async () => {
+    const mine = await assertSucceeds(getDocs(query(collectionGroup(as("m"), "attendance"), where("uid", "==", "m"))));
+    if (mine.size !== 1) throw new Error(`expected 1 mark, got ${mine.size}`);
+    await assertFails(getDocs(query(collectionGroup(as("m"), "attendance"), where("uid", "==", "m2"))));
+    await assertFails(getDocs(collection(as("m"), "practices/pr1/attendance")));
+  });
+  for (const who of ["p", "r"]) it(`${who} cannot read attendance`, async () => {
+    await assertFails(getDocs(query(collectionGroup(as(who), "attendance"), where("uid", "==", who))));
+  });
+});
+
 describe("meta/lastPost (new-post check)", () => {
   it("o can post news and bump meta/lastPost in one batch", async () => {
     const db = as("o");

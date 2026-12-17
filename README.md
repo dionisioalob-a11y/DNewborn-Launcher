@@ -40,12 +40,12 @@ Everything here fits Firebase's free Spark plan. Nothing needs the paid Blaze pl
 1. Go to https://console.firebase.google.com and **Create a project** (for example "dnewborn-launcher"). Google Analytics is not needed. The project stays on the free Spark plan. Note the **Project ID** shown under the project name (Project settings › General); you need it in step 4.
 2. In the project, **Add app › Android**. Package name: `com.dnewborn.launcher`. Paste the release key's SHA-1 from "Create the signing key" step 4 under **Debug signing certificate SHA-1** (the field name doesn't matter), then finish. Adding the debug key's SHA-1 is optional: debug builds talk to the local emulators (see "Testing locally"), not to this project. To add more fingerprints later: Project settings › Your apps › **Add fingerprint**.
 3. **Build › Authentication › Get started**, then **Sign-in method › Google › Enable**, pick a support email and **Save**.
-4. **Build › Firestore Database › Create database**. Pick a location near the Philippines (for example `asia-southeast1`), start in **production mode**. Then deploy this repo's security rules from a terminal:
+4. **Build › Firestore Database › Create database**. Pick a location near the Philippines (for example `asia-southeast1`), start in **production mode**. Then deploy this repo's security rules and indexes from a terminal:
    ```
    cd firestore-tests
    npm install
    npx firebase login
-   npx firebase deploy --only firestore:rules --project <your-project-id>
+   npx firebase deploy --only firestore --project <your-project-id>
    ```
    Replace `<your-project-id>` with the Project ID from step 1. (Without `--project` the command uses `demo-dnewborn` from `.firebaserc`, which is the local test project. You can instead put your Project ID in `.firebaserc` once.) Deploy again the same way whenever `firestore.rules` changes.
 5. Project settings › Your apps › **google-services.json** › download it, and put it at `app/google-services.json` (inside the `app` folder, next to `build.gradle.kts`). The release build needs it; it is git-ignored.
@@ -96,14 +96,14 @@ Debug builds (`./gradlew assembleDebug`, or Run in Android Studio) never touch t
 - **New-post notifications** (approved members): the phone checks for new news, practices and gigs about every 15 minutes in the background and shows a notification; Android may check less often to save battery. There is no server, so this stays on the free plan: each check reads one small record (`meta/lastPost`, which every post updates) and fetches the posts only when it changed. Your own posts and anything already seen in the bell aren't announced. Android 13+ asks once for permission; after that, members turn it on or off in the phone's app settings. Only posts made with version 1.0.9 or newer update `meta/lastPost`, so officers should update first. The settings cover corps colors, icon shape, 4 or 5 columns, dark widgets, officer tools (officers only), sign out and the default home app.
 - **App drawer**: the corps apps plus every app installed on the phone, with search. Tap an app to open it.
 - **Online corps screens** (approved members only): Members (officers approve and remove members; the band leader also makes, demotes and removes officers), Practice, Gigs & parades, Booking (members send requests; officers accept or decline), News and Calendar. Officers post, edit and delete practices, gigs and news on the Post screen. RSVPs and booking requests reach the officers. Firestore keeps a copy on the phone, so these screens still show the last data offline, and changes sync when the phone is back online.
-- **Open to everyone** (no sign-in needed, nothing online): Music, Drill, Check-in, Metronome (with beeps), Trips and the Welcome flow.
+- **Check-in** (approved members only): officers pick a practice or gig from today or earlier and mark each member Here, Late or Absent; one button marks everyone left as absent. Members see only their own marks, with their streak, this year's attendance and late count. A practice or gig without a mark doesn't count for or against a member. Deleting a practice or gig deletes its attendance.
+- **Open to everyone** (no sign-in needed, nothing online): Music, Drill, Metronome (with beeps), Trips and the Welcome flow.
 - **Who sees what** is enforced by the rules in `firestore.rules`: only approved members read corps data; only officers post, approve, remove members, accept or decline; only the band leader makes, demotes or removes officers.
 
 ## Placeholders and next steps
 - Text in `[brackets]` marks a placeholder for your real details: the music list in `Data.kt`, drill sets in `ToolScreens.kt`, and the Trips screen (times, seat, bus).
-- Check-in is a demo: the code, "Simulate officer scan" and the streak and attendance numbers are not real yet.
 - The launcher settings (colors, icon shape, columns, dark widgets) are saved on the phone only.
-- Possible next steps: instant notifications (needs Cloud Functions, so the paid Blaze plan), real check-in attendance, and Music, Drill and Trips content posted by officers.
+- Possible next steps: instant notifications (needs Cloud Functions, so the paid Blaze plan), and Music, Drill and Trips content posted by officers.
 
 ## Main files
 - `MainActivity.kt`: navigation, sign-in gate, installed-apps list, opening apps

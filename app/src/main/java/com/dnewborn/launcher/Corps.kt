@@ -132,6 +132,33 @@ fun upcomingPractices(list: List<PracticeDoc>, today: LocalDate): List<PracticeD
 fun goingCount(rsvps: Map<String, Map<String, Boolean>>, itemPath: String): Int =
     rsvps[itemPath].orEmpty().count { it.value }
 
+/** Attendance marks: the stored status and its label. */
+val MARKS = listOf("here" to "Here", "late" to "Late", "absent" to "Absent")
+
+/** A practice or gig attendance can be taken for; [path] is "practices/{id}" or "gigs/{id}". */
+data class CheckInEvent(val path: String, val title: String, val date: LocalDate, val sub: String)
+
+/** Today's and past practices and gigs, newest first. */
+fun checkInEvents(practices: List<PracticeDoc>, gigs: List<GigDoc>, today: LocalDate): List<CheckInEvent> =
+    (practices.map { CheckInEvent("practices/${it.id}", it.title, it.date, listOf(shortDate(it.date), it.time, it.place).filter(String::isNotBlank).joinToString(" · ")) } +
+        gigs.map { CheckInEvent("gigs/${it.id}", it.title, it.date, listOf(shortDate(it.date), it.callTime, it.place).filter(String::isNotBlank).joinToString(" · ")) })
+        .filter { it.date <= today }
+        .sortedByDescending { it.date }
+
+/** [percent] (here or late) and [late] count this year only; [percent] is null with no marks this year. */
+data class AttendanceStats(val streak: Int, val percent: Int?, val late: Int)
+
+/** Stats for one member's [marks] (path -> status) on [events] (newest first). Events without a mark don't count. */
+fun attendanceStats(events: List<CheckInEvent>, marks: Map<String, String>, year: Int): AttendanceStats {
+    val marked = events.mapNotNull { e -> marks[e.path]?.let { e.date to it } }
+    val thisYear = marked.filter { it.first.year == year }.map { it.second }
+    return AttendanceStats(
+        streak = marked.takeWhile { it.second != "absent" }.size,
+        percent = if (thisYear.isEmpty()) null else thisYear.count { it != "absent" } * 100 / thisYear.size,
+        late = thisYear.count { it == "late" },
+    )
+}
+
 /** "Sat, Jan 9". */
 fun shortDate(d: LocalDate): String = d.format(DateTimeFormatter.ofPattern("EEE, MMM d", Locale.ENGLISH))
 

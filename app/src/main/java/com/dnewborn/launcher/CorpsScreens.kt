@@ -275,9 +275,11 @@ fun ShowErrors(repo: CorpsRepository) {
     }
 }
 
+private const val ATTENDANCE_WARNING = " Its attendance is deleted too."
+
 /** Officer-only Edit and Delete links for a practice or gig card; Delete asks first. */
 @Composable
-fun EditDeleteRow(title: String, onEdit: () -> Unit, extra: @Composable () -> Unit = {}, onDelete: () -> Unit) {
+fun EditDeleteRow(title: String, onEdit: () -> Unit, extra: @Composable () -> Unit = {}, warning: String = "", onDelete: () -> Unit) {
     var confirm by remember { mutableStateOf(false) }
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
         extra()
@@ -287,7 +289,7 @@ fun EditDeleteRow(title: String, onEdit: () -> Unit, extra: @Composable () -> Un
     if (confirm) AlertDialog(
         onDismissRequest = { confirm = false },
         title = { Text("Delete “$title”?") },
-        text = { Text("It disappears from every member’s launcher.") },
+        text = { Text("It disappears from every member’s launcher.$warning") },
         confirmButton = { TextButton({ confirm = false; onDelete() }) { Text("Delete") } },
         dismissButton = { TextButton({ confirm = false }) { Text("Cancel") } },
     )
@@ -333,7 +335,7 @@ fun PracticeScreen(repo: CorpsRepository, onBack: () -> Unit, onAdd: () -> Unit,
                         modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Soft).padding(horizontal = 12.dp, vertical = 10.dp),
                     )
                     RsvpRow(mine(p)) { repo.launch { rsvp(path, it) } }
-                    if (officer) EditDeleteRow(p.title, { onEdit(PostEdit(path, p.fields())) }) { repo.launch { delete(path) } }
+                    if (officer) EditDeleteRow(p.title, { onEdit(PostEdit(path, p.fields())) }, warning = ATTENDANCE_WARNING) { repo.launch { delete(path) } }
                 }
             }
         }
@@ -389,7 +391,7 @@ fun GigsScreen(repo: CorpsRepository, onBack: () -> Unit, onEdit: (PostEdit) -> 
                         Cell("Going", "${goingCount(repo.rsvps, path)}", Modifier.weight(1f))
                     }
                     if (officer) Box(Modifier.padding(horizontal = 6.dp)) {
-                        EditDeleteRow(g.title, { onEdit(PostEdit(path, g.fields())) }) { repo.launch { delete(path) } }
+                        EditDeleteRow(g.title, { onEdit(PostEdit(path, g.fields())) }, warning = ATTENDANCE_WARNING) { repo.launch { delete(path) } }
                     }
                 }
             }

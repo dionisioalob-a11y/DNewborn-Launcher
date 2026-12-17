@@ -2,6 +2,7 @@ package com.dnewborn.launcher
 
 import android.media.AudioManager
 import android.media.ToneGenerator
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
@@ -39,6 +40,7 @@ import androidx.compose.material.icons.filled.ChevronLeft
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -55,12 +57,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.LifecycleStartEffect
 import kotlinx.coroutines.delay
 import java.time.LocalDate
 import java.time.YearMonth
@@ -213,43 +215,104 @@ private fun Legend(c: Color, ring: Boolean, label: String) {
 
 // ---------------- Check-in ----------------
 
+/** Everyone sees their own attendance; officers also open a practice or gig to mark members. */
 @Composable
-fun CheckInScreen(onBack: () -> Unit) {
-    var done by remember { mutableStateOf(false) }
-    val streak = if (done) 13 else 12
-    AppScreen("Check-in", "Show this to the officer at practice or call time", onBack) {
-        Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-            Column(Modifier.fillMaxWidth().card(22.dp).padding(20.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                if (!done) {
-                    val qr = Ink
-                    Canvas(Modifier.size(210.dp)) {
-                        val n = 9
-                        val c = size.width / n
-                        for (r in 0 until n) for (col in 0 until n) {
-                            val finder = (r < 3 && col < 3) || (r < 3 && col > 5) || (r > 5 && col < 3)
-                            val on = if (finder) !((r == 1 || r == 7) && (col == 1 || col == 7)) else (r * 7 + col * 3 + r * col) % 5 < 2
-                            if (on) drawRect(qr, Offset(col * c + 1.5f, r * c + 1.5f), Size(c - 3f, c - 3f))
-                        }
-                    }
-                    Text("Your check-in code", color = Ink, fontWeight = FontWeight.Bold, fontSize = 17.sp)
-                    Text("Refreshes every 30 seconds", color = Muted, fontSize = 13.sp)
-                    BigButton("Simulate officer scan", { done = true }, Modifier.width(240.dp))
-                } else {
-                    Box(Modifier.padding(top = 24.dp).size(96.dp).clip(CircleShape).background(Ink), contentAlignment = Alignment.Center) {
-                        Icon(Icons.Filled.Check, null, tint = OnInk, modifier = Modifier.size(44.dp))
-                    }
-                    Text("YOU’RE CHECKED IN", style = Racing, fontSize = 30.sp, color = Ink)
-                    Text("Weekly practice · on time. Streak extended to $streak practices.", color = Muted, fontSize = 14.sp)
-                    BigButton("Show code again", { done = false }, Modifier.width(200.dp), filled = false)
+fun CheckInScreen(repo: CorpsRepository, onBack: () -> Unit) {
+    val officer = repo.gate == Gate.Officer
+    val today = LocalDate.now()
+    val events = checkInEvents(repo.practices, repo.gigs, today)
+    var openPath by remember { mutableStateOf<String?>(null) }
+    val open = if (officer) events.find { it.path == openPath } else null
+    if (open != null) {
+        BackHandler { openPath = null }
+        AttendanceScreen(repo, open) { openPath = null }
+        return
+    }
+    val stats = attendanceStats(events, repo.myMarks, today.year)
+    val shown = if (officer) events else events.filter { it.path in repo.myMarks }
+    AppScreen("Check-in", if (officer) "Pick a practice or gig to take attendance" else "Officers mark you at practice or call time", onBack) {
+        LazyColumn(
+            Modifier.weight(1f).fillMaxWidth(), contentPadding = PaddingValues(20.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            item {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Stat("${stats.streak}", "Streak", Modifier.weight(1f).card(16.dp))
+                    Stat(stats.percent?.let { "$it%" } ?: "–", "This year", Modifier.weight(1f).card(16.dp))
+                    Stat("${stats.late}", "Late", Modifier.weight(1f).card(16.dp))
                 }
             }
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Stat("$streak", "Streak", Modifier.weight(1f).card(16.dp))
-                Stat("95%", "This year", Modifier.weight(1f).card(16.dp))
-                Stat("2", "Late", Modifier.weight(1f).card(16.dp))
+            item { SectionLabel(if (officer) "Take attendance" else "My attendance") }
+            if (shown.isEmpty()) item {
+                Text(if (officer) "No practices or gigs yet. They show here from the day they happen." else "No attendance taken yet", color = Muted, fontSize = 14.sp)
+            }
+            items(shown, key = { it.path }) { e ->
+                Row(
+                    Modifier.fillMaxWidth().card(16.dp).clickable(enabled = officer) { openPath = e.path }.padding(12.dp),
+                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    Column(Modifier.weight(1f)) {
+                        Text(e.title, color = Ink, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                        Text(e.sub, color = Muted, fontSize = 13.sp)
+                    }
+                    MARKS.find { it.first == repo.myMarks[e.path] }?.let { (status, label) -> Tag(label, dark = status != "absent") }
+                }
             }
         }
     }
+}
+
+/** Officers' tick-off list for one event. Tapping a member's current mark again clears it. */
+@Composable
+private fun AttendanceScreen(repo: CorpsRepository, event: CheckInEvent, onBack: () -> Unit) {
+    var marks by remember(event.path) { mutableStateOf<Map<String, String>>(emptyMap()) }
+    var synced by remember(event.path) { mutableStateOf(false) }
+    LifecycleStartEffect(event.path) {
+        val reg = repo.watchMarks(event.path) { m, s -> marks = m; synced = s }
+        onStopOrDispose { reg?.remove(); synced = false }
+    }
+    var query by remember { mutableStateOf("") }
+    var section by remember { mutableStateOf("All") }
+    var confirmRest by remember { mutableStateOf(false) }
+    val roster = rosterOf(repo.users, section, "")
+    val list = rosterOf(repo.users, section, query)
+    val rest = roster.map { it.uid }.filter { it !in marks }
+    val here = roster.count { marks[it.uid] == "here" || marks[it.uid] == "late" }
+
+    AppScreen(event.title, "${event.sub}\n$here of ${roster.size} here · ${rest.size} not marked", onBack, backLabel = "Check-in") {
+        Column(Modifier.padding(start = 20.dp, end = 20.dp, top = 14.dp, bottom = 12.dp)) { SearchField(query, { query = it }, "Search by name") }
+        ChipRow(listOf("All") + SECTIONS, section) { section = it }
+        LazyColumn(
+            Modifier.weight(1f).fillMaxWidth(), contentPadding = PaddingValues(horizontal = 20.dp, vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            if (list.isEmpty()) item { Text("No members match.", color = Muted, fontSize = 14.sp) }
+            items(list, key = { it.uid }) { m ->
+                Column(Modifier.fillMaxWidth().card(16.dp).padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(m.name, color = Ink, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        MARKS.forEach { (status, label) ->
+                            val on = marks[m.uid] == status
+                            Pill(label, on, { repo.launch { mark(event.path, listOf(m.uid), if (on) null else status) } }, Modifier.weight(1f))
+                        }
+                    }
+                }
+            }
+            // Only with up-to-date marks, so it can't overwrite what another officer just marked.
+            if (rest.isNotEmpty()) item {
+                BigButton(if (synced) "Mark the other ${rest.size} absent" else "Connect to mark the rest absent", { confirmRest = true }, Modifier.fillMaxWidth(), filled = false, enabled = synced)
+            }
+        }
+    }
+    if (confirmRest) AlertDialog(
+        onDismissRequest = { confirmRest = false },
+        title = { Text("Mark ${rest.size} absent?") },
+        text = { Text("Everyone ${if (section == "All") "in the corps" else "in $section"} without a mark is marked absent. You can change each one after.") },
+        confirmButton = {
+            TextButton({ confirmRest = false; repo.launch { mark(event.path, rest, "absent") } }, enabled = synced) { Text("Mark absent") }
+        },
+        dismissButton = { TextButton({ confirmRest = false }) { Text("Cancel") } },
+    )
 }
 
 // ---------------- Metronome ----------------

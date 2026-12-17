@@ -15,6 +15,13 @@ service cloud.firestore {
       return request.resource.data.diff(resource.data).affectedKeys().hasOnly(keys);
     }
 
+    // An officer's attendance mark for member uid.
+    function validMark(uid) {
+      let d = request.resource.data;
+      return d.keys().hasOnly(['uid', 'status', 'markedBy', 'markedAt'])
+        && d.uid == uid && d.status in ["here", "late", "absent"] && d.markedBy == request.auth.uid;
+    }
+
     match /users/{uid} {
       // Own doc is always readable so pending/removed people can see their status.
       allow read: if isOwn(uid) || isOfficer()
@@ -50,6 +57,10 @@ service cloud.firestore {
         // Officers delete rsvps together with their practice.
         allow delete: if isOfficer();
       }
+      match /attendance/{uid} {
+        allow create, update: if isOfficer() && validMark(uid);
+        allow delete: if isOfficer();
+      }
     }
 
     match /gigs/{id} {
@@ -62,11 +73,20 @@ service cloud.firestore {
         // Officers delete rsvps together with their gig.
         allow delete: if isOfficer();
       }
+      match /attendance/{uid} {
+        allow create, update: if isOfficer() && validMark(uid);
+        allow delete: if isOfficer();
+      }
     }
 
     // Collection-group read for the single rsvps listener.
     match /{path=**}/rsvps/{uid} {
       allow read: if isApproved();
+    }
+
+    // Officers read everyone's attendance; members read only their own marks (collection-group query on uid).
+    match /{path=**}/attendance/{uid} {
+      allow read: if isOfficer() || (isApproved() && resource.data.uid == request.auth.uid);
     }
 
     // Officers' posts bump this in the same batch; each phone's background check reads only it (1 read)
